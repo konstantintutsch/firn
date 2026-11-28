@@ -391,7 +391,7 @@ function setUpPasswordDialog() {
     if (!account.username) {
       status.textContent = account.can_change_username
         ? t("Choose a username first.")
-        : t("Your single sign-on provider gave no username that is free, so you cannot add a password.");
+        : t("Your single sign-on provider gave no username, so you cannot add a password.");
     } else if (account.has_password) {
       status.textContent = t("You can sign in as {username} with your password.", { username: account.username });
     } else {

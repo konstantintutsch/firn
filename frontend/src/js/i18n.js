@@ -85,8 +85,8 @@ const GERMAN = {
   "Username saved.": "Benutzername gespeichert.",
   "Could not save the username.": "Der Benutzername konnte nicht gespeichert werden.",
   "Choose a username first.": "Wähle zuerst einen Benutzernamen.",
-  "Your single sign-on provider gave no username that is free, so you cannot add a password.":
-    "Dein Single-Sign-on-Anbieter hat keinen freien Benutzernamen übermittelt, daher kannst du kein Passwort hinzufügen.",
+  "Your single sign-on provider gave no username, so you cannot add a password.":
+    "Dein Single-Sign-on-Anbieter hat keinen Benutzernamen übermittelt, daher kannst du kein Passwort hinzufügen.",
   "Add a password to sign in as {username}, too.": "Füge ein Passwort hinzu, um dich auch als {username} anzumelden.",
   "Could not save the password.": "Das Passwort konnte nicht gespeichert werden.",
   "Remove the password? You can still sign in with single sign-on.":
@@ -279,8 +279,7 @@ const GERMAN = {
   "creating accounts is turned off": "Das Erstellen von Konten ist ausgeschaltet.",
   "the account has no other way to sign in": "Das Konto hat keine andere Möglichkeit, sich anzumelden.",
   "the username comes from the OpenID Connect provider": "Der Benutzername kommt vom OpenID-Connect-Anbieter.",
-  "the OpenID Connect provider gave no username that is free":
-    "Der OpenID-Connect-Anbieter hat keinen freien Benutzernamen übermittelt.",
+  "the OpenID Connect provider gave no username": "Der OpenID-Connect-Anbieter hat keinen Benutzernamen übermittelt.",
 
   // Map
   "Heatmap of all activities": "Heatmap aller Aktivitäten",
