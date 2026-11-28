@@ -585,18 +585,32 @@ async fn the_username_comes_from_the_provider() {
 }
 
 #[tokio::test]
-async fn a_taken_username_does_not_link_the_provider_to_that_account() {
+async fn a_taken_username_fails_the_sign_in() {
     let provider = provider().await;
     let state = app(&provider, "http://unused").await;
-    let other = database::create_password_user(state.pool(), "person.one", "$argon2id$made-up")
+    database::create_password_user(state.pool(), "person.one", "$argon2id$made-up")
         .await
         .unwrap()
         .unwrap();
 
-    let cookie = sign_in(&state, &provider).await;
-    let me = me_json(&state, &cookie).await;
-    assert_ne!(me["id"], other.id);
-    assert_eq!(me["username"], Value::Null);
-    let request = put_password(&cookie, json!({"new_password": "a long password"}));
-    assert_eq!(send(&state, request).await.status(), StatusCode::CONFLICT);
+    let (login_state, nonce, cookie) = start_login(&state).await;
+    provider.answer_token(provider.claims(&nonce)).await;
+    let response = callback(&state, &login_state, &cookie).await;
+    assert_eq!(header_value(&response, "location"), "/?login=failed");
+    assert!(
+        !set_cookies(&response)
+            .iter()
+            .any(|cookie| cookie.starts_with("firn_session="))
+    );
+    // Neither linked to the account with the name, nor created.
+    use diesel::prelude::*;
+    use diesel_async::RunQueryDsl;
+    use firn::database::schema::users;
+    let linked: i64 = users::table
+        .filter(users::oidc_subject.eq("person-1"))
+        .count()
+        .get_result(&mut state.pool().get().await.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(linked, 0);
 }

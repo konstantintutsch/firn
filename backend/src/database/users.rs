@@ -12,7 +12,8 @@ use crate::models::User;
 /// claims the activities that were saved before accounts existed.
 ///
 /// The account takes the provider's `username`, which must already be
-/// lowercase, unless another account has it. The identity is only ever linked
+/// lowercase. If another account has it, the unique rule on usernames fails
+/// the sign-in. The identity is only ever linked
 /// by issuer and subject, never by username, so that a provider cannot sign in
 /// to an account with a password that happens to have the same name.
 pub async fn sign_in_user(
@@ -34,12 +35,6 @@ pub async fn sign_in_user(
                 .first(&mut *connection)
                 .await
                 .optional()?;
-            let username = match username {
-                Some(username) => {
-                    free_username(&mut *connection, username, existing.as_ref()).await?
-                }
-                None => None,
-            };
             if let Some(user) = existing {
                 // Keeps the old username if the provider has none, since a password needs one.
                 let user = diesel::update(users::table.find(user.id))
@@ -106,25 +101,6 @@ pub async fn create_password_user(
         Err(DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _)) => Ok(None),
         Err(error) => Err(error.into()),
     }
-}
-
-/// `username` if no account other than `user` has it.
-async fn free_username<'a>(
-    connection: &mut AsyncPgConnection,
-    username: &'a str,
-    user: Option<&User>,
-) -> QueryResult<Option<&'a str>> {
-    let owner: Option<i64> = users::table
-        .filter(users::username.eq(username))
-        .select(users::id)
-        .first(connection)
-        .await
-        .optional()?;
-    let free = owner.is_none() || owner == user.map(|user| user.id);
-    if !free {
-        tracing::warn!("the username {username} from the provider is taken by another account");
-    }
-    Ok(free.then_some(username))
 }
 
 /// Serializes the creation of accounts, so that only one account can be first.
