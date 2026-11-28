@@ -184,7 +184,8 @@ pub(crate) async fn change_password(
 ) -> Result<(), ApiError> {
     require_enabled(state)?;
     if let Some(hash) = &user.password_hash {
-        let current = current_password.unwrap_or_default();
+        let current =
+            current_password.ok_or(ApiError::Forbidden("the current password is missing"))?;
         if !verify_password(current, Some(hash)).await? {
             return Err(ApiError::Forbidden("the current password is wrong"));
         }
