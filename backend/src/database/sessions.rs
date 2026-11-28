@@ -19,17 +19,15 @@ pub async fn create_session(
     diesel::delete(sessions::table.filter(sessions::expires_at.le(diesel::dsl::now)))
         .execute(&mut connection)
         .await?;
-    let id = Uuid::new_v4();
-    diesel::insert_into(sessions::table)
+    Ok(diesel::insert_into(sessions::table)
         .values((
-            sessions::id.eq(id),
             sessions::token_hash.eq(token_hash),
             sessions::user_id.eq(user_id),
             sessions::expires_at.eq(expires_at),
         ))
-        .execute(&mut connection)
-        .await?;
-    Ok(id)
+        .returning(sessions::id)
+        .get_result(&mut connection)
+        .await?)
 }
 
 /// The ID and the account of the session with this refresh token, if it has
