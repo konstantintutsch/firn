@@ -172,17 +172,11 @@ pub(crate) async fn password_signup(
     Ok(start_session(state, user.id).await?)
 }
 
-/// Sets or changes the password of the signed-in account, and ends its other
-/// sessions. Needs the current password if the account has one.
-pub(crate) async fn change_password(
-    state: &AppState,
+/// Checks the current password, if the account has one.
+async fn check_current_password(
     user: &User,
-    current_session_hash: &[u8],
-    username: Option<&str>,
     current_password: Option<&str>,
-    new_password: &str,
 ) -> Result<(), ApiError> {
-    require_enabled(state)?;
     if let Some(hash) = &user.password_hash {
         let current =
             current_password.ok_or(ApiError::Forbidden("the current password is missing"))?;
@@ -190,30 +184,53 @@ pub(crate) async fn change_password(
             return Err(ApiError::Forbidden("the current password is wrong"));
         }
     }
-    let username = if username_locked(state, user) {
-        let username = username.map(normalize_username).transpose()?;
-        if username.is_some() && username != user.username {
-            return Err(ApiError::Forbidden(
-                "the username comes from the OpenID Connect provider",
-            ));
-        }
-        if user.username.is_none() {
-            return Err(ApiError::Conflict(
-                "the OpenID Connect provider gave no username that is free",
-            ));
-        }
-        None
-    } else {
-        username.map(normalize_username).transpose()?
-    };
-    if username.is_none() && user.username.is_none() {
-        return Err(ApiError::BadRequest("choose a username first"));
+    Ok(())
+}
+
+/// Sets or changes the username of the signed-in account. Needs the current
+/// password if the account has one, since the username is half of signing in.
+pub(crate) async fn change_username(
+    state: &AppState,
+    user: &User,
+    username: &str,
+    current_password: Option<&str>,
+) -> Result<(), ApiError> {
+    require_enabled(state)?;
+    if username_locked(state, user) {
+        return Err(ApiError::Forbidden(
+            "the username comes from the OpenID Connect provider",
+        ));
     }
-    check_new_password(new_password)?;
-    let hash = hash_password(new_password).await?;
-    if !database::set_password(&state.pool, user.id, username.as_deref(), &hash).await? {
+    let username = normalize_username(username)?;
+    check_current_password(user, current_password).await?;
+    if !database::set_username(&state.pool, user.id, &username).await? {
         return Err(ApiError::Conflict("this username is taken"));
     }
+    tracing::info!(user_id = user.id, "changed the username");
+    Ok(())
+}
+
+/// Sets or changes the password of the signed-in account, and ends its other
+/// sessions. Needs a username, and the current password if the account has one.
+pub(crate) async fn change_password(
+    state: &AppState,
+    user: &User,
+    current_session_hash: &[u8],
+    current_password: Option<&str>,
+    new_password: &str,
+) -> Result<(), ApiError> {
+    require_enabled(state)?;
+    if user.username.is_none() {
+        return Err(if username_locked(state, user) {
+            ApiError::Conflict("the OpenID Connect provider gave no username that is free")
+        } else {
+            ApiError::BadRequest("choose a username first")
+        });
+    }
+    check_current_password(user, current_password).await?;
+    check_new_password(new_password)?;
+    let hash = hash_password(new_password).await?;
+    database::set_password(&state.pool, user.id, &hash).await?;
     database::delete_other_sessions(&state.pool, user.id, current_session_hash).await?;
     tracing::info!(user_id = user.id, "changed the password");
     Ok(())

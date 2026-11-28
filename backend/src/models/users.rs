@@ -42,10 +42,15 @@ pub struct GarminKey {
 }
 
 #[derive(Deserialize, ToSchema)]
+pub struct SetUsername {
+    /// Case does not matter.
+    pub username: String,
+    /// Required if the account already has a password.
+    pub current_password: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
 pub struct SetPassword {
-    /// Required if the account has no username yet. Changes it otherwise, except
-    /// for accounts whose username comes from the OpenID Connect provider.
-    pub username: Option<String>,
     /// Required if the account already has a password.
     pub current_password: Option<String>,
     pub new_password: String,

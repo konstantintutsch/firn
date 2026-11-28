@@ -157,38 +157,27 @@ pub async fn user_by_username(pool: &Pool, username: &str) -> Result<Option<User
         .optional()?)
 }
 
-/// Saves a new password hash, and with `username` also a new username. False if
-/// the username is taken.
-pub async fn set_password(
-    pool: &Pool,
-    user_id: i64,
-    username: Option<&str>,
-    password_hash: &str,
-) -> Result<bool> {
-    let mut connection = pool.get().await?;
-    let target = users::table.find(user_id);
-    let result = match username {
-        Some(username) => {
-            diesel::update(target)
-                .set((
-                    users::username.eq(username),
-                    users::password_hash.eq(password_hash),
-                ))
-                .execute(&mut connection)
-                .await
-        }
-        None => {
-            diesel::update(target)
-                .set(users::password_hash.eq(password_hash))
-                .execute(&mut connection)
-                .await
-        }
-    };
+/// Saves a new username, which must already be lowercase. False if it is taken.
+pub async fn set_username(pool: &Pool, user_id: i64, username: &str) -> Result<bool> {
+    let result = diesel::update(users::table.find(user_id))
+        .set(users::username.eq(username))
+        .execute(&mut pool.get().await?)
+        .await;
     match result {
         Ok(_) => Ok(true),
         Err(DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _)) => Ok(false),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Saves a new password hash. The account must have a username, which the
+/// database checks.
+pub async fn set_password(pool: &Pool, user_id: i64, password_hash: &str) -> Result<()> {
+    diesel::update(users::table.find(user_id))
+        .set(users::password_hash.eq(password_hash))
+        .execute(&mut pool.get().await?)
+        .await?;
+    Ok(())
 }
 
 /// Removes the password and keeps the username. Only for accounts that sign in

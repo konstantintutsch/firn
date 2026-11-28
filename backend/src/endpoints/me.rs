@@ -12,7 +12,7 @@ use super::{ApiError, require_header};
 use crate::authentication::{self, CurrentUser, SESSION_COOKIE, cookie};
 use crate::database;
 use crate::garmin::{GarminClient, GarminError};
-use crate::models::{ErrorBody, GarminKey, Me, SetPassword};
+use crate::models::{ErrorBody, GarminKey, Me, SetPassword, SetUsername};
 use crate::secret;
 use crate::state::AppState;
 
@@ -22,7 +22,9 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(set_garmin_key, delete_garmin_key))
         // With a limit for each client, to slow down guessing the current password.
         .merge(authentication::limited(
-            OpenApiRouter::new().routes(routes!(set_password, delete_password)),
+            OpenApiRouter::new()
+                .routes(routes!(set_username))
+                .routes(routes!(set_password, delete_password)),
         ))
 }
 
@@ -82,8 +84,43 @@ pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): Current
     })
 }
 
+/// Sets the account's username, or changes it. Needs the current password if
+/// the account has one. The username of an account that signs in through
+/// OpenID Connect comes from the provider and cannot change here.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    put,
+    path = "/api/me/username",
+    request_body = SetUsername,
+    responses(
+        (status = 204, description = "Saved"),
+        (status = 400, description = "The username is not allowed", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "The current password is wrong, the username comes from the provider, passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 409, description = "The username is taken", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn set_username(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+    Json(body): Json<SetUsername>,
+) -> Result<StatusCode, ApiError> {
+    require_header(&headers)?;
+    authentication::change_username(
+        &state,
+        &user,
+        &body.username,
+        body.current_password.as_deref(),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Sets the account's password, or changes it, and ends its other sessions.
-/// Needs the current password if the account has one, and a username if it has none.
+/// Needs a username, and the current password if the account has one.
 ///
 /// Requires the `X-Requested-With` header.
 #[utoipa::path(
@@ -92,10 +129,10 @@ pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): Current
     request_body = SetPassword,
     responses(
         (status = 204, description = "Saved"),
-        (status = 400, description = "The username or password is not allowed", body = ErrorBody),
+        (status = 400, description = "The password is not allowed, or the account has no username yet", body = ErrorBody),
         (status = 401, description = "Not signed in", body = ErrorBody),
-        (status = 403, description = "The current password is wrong, the username comes from the provider, passwords are turned off, or the header is missing", body = ErrorBody),
-        (status = 409, description = "The username is taken, or the provider gave none", body = ErrorBody),
+        (status = 403, description = "The current password is wrong, passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 409, description = "The provider gave no username that is free", body = ErrorBody),
         (status = 429, description = "Too many requests from this client", body = ErrorBody),
     )
 )]
@@ -111,7 +148,6 @@ pub(super) async fn set_password(
         &state,
         &user,
         &secret::sha256(session),
-        body.username.as_deref(),
         body.current_password.as_deref(),
         &body.new_password,
     )

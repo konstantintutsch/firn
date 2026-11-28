@@ -548,7 +548,11 @@ async fn me_json(state: &AppState, cookie: &str) -> Value {
 }
 
 fn put_password(cookie: &str, body: Value) -> Request<Body> {
-    Request::put("/api/me/password")
+    put("/api/me/password", cookie, body)
+}
+
+fn put(uri: &str, cookie: &str, body: Value) -> Request<Body> {
+    Request::put(uri)
         .header("cookie", cookie)
         .header("x-requested-with", "firn")
         .header("content-type", "application/json")
@@ -565,10 +569,7 @@ async fn the_username_comes_from_the_provider() {
     assert_eq!(me["username"], "person.one");
     assert_eq!(me["can_change_username"], false);
 
-    let rename = put_password(
-        &cookie,
-        json!({"username": "someone", "new_password": "a long password"}),
-    );
+    let rename = put("/api/me/username", &cookie, json!({"username": "someone"}));
     assert_eq!(send(&state, rename).await.status(), StatusCode::FORBIDDEN);
     let request = put_password(&cookie, json!({"new_password": "a long password"}));
     assert_eq!(send(&state, request).await.status(), StatusCode::NO_CONTENT);

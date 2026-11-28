@@ -75,7 +75,15 @@ async fn me(state: &AppState, cookie: &str) -> Response<Body> {
 }
 
 fn put_password(cookie: &str, body: Value) -> Request<Body> {
-    Request::put("/api/me/password")
+    put("/api/me/password", cookie, body)
+}
+
+fn put_username(cookie: &str, body: Value) -> Request<Body> {
+    put("/api/me/username", cookie, body)
+}
+
+fn put(uri: &str, cookie: &str, body: Value) -> Request<Body> {
+    Request::put(uri)
         .header("cookie", cookie)
         .header("x-requested-with", "firn")
         .header("content-type", "application/json")
@@ -238,10 +246,9 @@ async fn an_oidc_account_can_add_a_password() {
         send(&state, without_name).await.status(),
         StatusCode::BAD_REQUEST
     );
-    let request = put_password(
-        &cookie,
-        json!({"username": "Tester", "new_password": "a long password"}),
-    );
+    let request = put_username(&cookie, json!({"username": "Tester"}));
+    assert_eq!(send(&state, request).await.status(), StatusCode::NO_CONTENT);
+    let request = put_password(&cookie, json!({"new_password": "a long password"}));
     assert_eq!(send(&state, request).await.status(), StatusCode::NO_CONTENT);
 
     let me_body = json_body(me(&state, &cookie).await).await;
@@ -285,6 +292,39 @@ async fn changing_the_password_needs_the_current_one_and_ends_other_sessions() {
 }
 
 #[tokio::test]
+async fn changing_the_username_needs_the_current_password() {
+    let state = app().await;
+    send(&state, signup("bob", "a long password")).await;
+    let response = send(&state, signup("alice", "a long password")).await;
+    let cookie = session_cookie(&response);
+
+    let missing = put_username(&cookie, json!({"username": "alicia"}));
+    assert_eq!(send(&state, missing).await.status(), StatusCode::FORBIDDEN);
+    let wrong = put_username(
+        &cookie,
+        json!({"username": "alicia", "current_password": "a wrong password"}),
+    );
+    assert_eq!(send(&state, wrong).await.status(), StatusCode::FORBIDDEN);
+    let taken = put_username(
+        &cookie,
+        json!({"username": "Bob", "current_password": "a long password"}),
+    );
+    assert_eq!(send(&state, taken).await.status(), StatusCode::CONFLICT);
+
+    let right = put_username(
+        &cookie,
+        json!({"username": "Alicia", "current_password": "a long password"}),
+    );
+    assert_eq!(send(&state, right).await.status(), StatusCode::NO_CONTENT);
+    let old = send(&state, login("alice", "a long password")).await;
+    assert_eq!(old.status(), StatusCode::UNAUTHORIZED);
+    let new = send(&state, login("alicia", "a long password")).await;
+    assert_eq!(new.status(), StatusCode::NO_CONTENT);
+    // The password and the sessions stay.
+    assert_eq!(me(&state, &cookie).await.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn only_accounts_with_oidc_can_remove_their_password() {
     let state = app().await;
     let delete = |cookie: &str| {
@@ -303,10 +343,8 @@ async fn only_accounts_with_oidc_can_remove_their_password() {
     );
 
     let oidc = common::cookie(state.pool()).await;
-    let request = put_password(
-        &oidc,
-        json!({"username": "tester", "new_password": "a long password"}),
-    );
+    send(&state, put_username(&oidc, json!({"username": "tester"}))).await;
+    let request = put_password(&oidc, json!({"new_password": "a long password"}));
     send(&state, request).await;
     assert_eq!(
         send(&state, delete(&oidc)).await.status(),

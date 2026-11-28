@@ -13,6 +13,8 @@ pub use limit::limited;
 pub(crate) use login::{LOGIN_COOKIE, begin_login, finish_login};
 pub use oidc::{Auth, OidcSettings};
 pub use password::PasswordSettings;
-pub(crate) use password::{change_password, password_login, password_signup, username_locked};
+pub(crate) use password::{
+    change_password, change_username, password_login, password_signup, username_locked,
+};
 pub use session::{CurrentUser, SESSION_COOKIE};
 pub(crate) use session::{SESSION_DAYS, cookie, redirect};
