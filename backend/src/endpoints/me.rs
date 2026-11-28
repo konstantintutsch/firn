@@ -9,11 +9,10 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::{ApiError, require_header};
-use crate::authentication::{self, CurrentUser, SESSION_COOKIE, cookie};
+use crate::authentication::{self, CurrentUser};
 use crate::database;
 use crate::garmin::{GarminClient, GarminError};
 use crate::models::{ErrorBody, GarminKey, Me, SetPassword, SetUsername};
-use crate::secret;
 use crate::state::AppState;
 
 pub(super) fn router() -> OpenApiRouter<AppState> {
@@ -43,7 +42,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
 )]
 pub(super) async fn delete_me(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     require_header(&headers)?;
@@ -56,9 +55,9 @@ pub(super) async fn delete_me(
     state.forget_tracks(user.id);
     tracing::info!(user_id = user.id, "deleted an account");
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .insert(SET_COOKIE, state.auth.cookie(SESSION_COOKIE, "", 0, "/"));
+    for cookie in state.auth.clear_session_cookies() {
+        response.headers_mut().append(SET_COOKIE, cookie);
+    }
     Ok(response)
 }
 
@@ -71,8 +70,12 @@ pub(super) async fn delete_me(
         (status = 401, description = "Not signed in", body = ErrorBody),
     )
 )]
-pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<Me> {
-    Json(Me {
+pub(super) async fn me(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Me>, ApiError> {
+    let user = user.load(&state).await?;
+    Ok(Json(Me {
         id: user.id,
         can_change_username: !authentication::username_locked(&state, &user),
         name: user.name,
@@ -81,7 +84,7 @@ pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): Current
         has_garmin_key: user.garmin_api_key.is_some(),
         has_password: user.password_hash.is_some(),
         has_oidc: user.oidc_subject.is_some(),
-    })
+    }))
 }
 
 /// Sets the account's username, or changes it. Needs the current password if
@@ -104,14 +107,14 @@ pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): Current
 )]
 pub(super) async fn set_username(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
     Json(body): Json<SetUsername>,
 ) -> Result<StatusCode, ApiError> {
     require_header(&headers)?;
     authentication::change_username(
         &state,
-        &user,
+        &user.load(&state).await?,
         &body.username,
         body.current_password.as_deref(),
     )
@@ -120,6 +123,7 @@ pub(super) async fn set_username(
 }
 
 /// Sets the account's password, or changes it, and ends its other sessions.
+/// Their access tokens keep working until they expire.
 /// Needs a username, and the current password if the account has one.
 ///
 /// Requires the `X-Requested-With` header.
@@ -138,16 +142,15 @@ pub(super) async fn set_username(
 )]
 pub(super) async fn set_password(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
     Json(body): Json<SetPassword>,
 ) -> Result<StatusCode, ApiError> {
     require_header(&headers)?;
-    let session = cookie(&headers, SESSION_COOKIE).ok_or(ApiError::Unauthorized)?;
     authentication::change_password(
         &state,
-        &user,
-        &secret::sha256(session),
+        &user.load(&state).await?,
+        user.session_id,
         body.current_password.as_deref(),
         &body.new_password,
     )
@@ -171,11 +174,11 @@ pub(super) async fn set_password(
 )]
 pub(super) async fn delete_password(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     require_header(&headers)?;
-    if user.oidc_subject.is_none() {
+    if user.load(&state).await?.oidc_subject.is_none() {
         return Err(ApiError::Conflict(
             "the account has no other way to sign in",
         ));
@@ -198,7 +201,7 @@ pub(super) async fn delete_password(
 )]
 pub(super) async fn set_garmin_key(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
     Json(body): Json<GarminKey>,
 ) -> Result<StatusCode, ApiError> {
@@ -237,7 +240,7 @@ pub(super) async fn set_garmin_key(
 )]
 pub(super) async fn delete_garmin_key(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     require_header(&headers)?;

@@ -35,7 +35,7 @@ const MAX_IMPORT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 )]
 pub(super) async fn export(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
 ) -> Result<Response, ApiError> {
     let path = state.files.temporary_path("export").await?;
     let written = {
@@ -91,7 +91,7 @@ pub(super) async fn export(
 )]
 pub(super) async fn import(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(query): Query<ImportQuery>,
     headers: HeaderMap,
     body: axum::body::Body,

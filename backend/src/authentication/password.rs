@@ -6,13 +6,14 @@ use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use const_format::concatcp;
+use uuid::Uuid;
 
 use crate::database;
 use crate::endpoints::ApiError;
 use crate::models::User;
 use crate::state::AppState;
 
-use super::session::start_session;
+use super::session::{NewSession, start_session};
 
 /// Shorter passwords are too easy to guess.
 pub const MIN_PASSWORD_CHARS: usize = 8;
@@ -129,12 +130,12 @@ pub(crate) fn username_locked(state: &AppState, user: &User) -> bool {
     user.oidc_subject.is_some() && state.auth.has_oidc()
 }
 
-/// Returns the token of the new session.
+/// Starts a session of the account.
 pub(crate) async fn password_login(
     state: &AppState,
     username: &str,
     password: &str,
-) -> Result<String, ApiError> {
+) -> Result<NewSession, ApiError> {
     require_enabled(state)?;
     // Names that could not have been saved still cost a hash, like unknown ones.
     let user = match normalize_username(username) {
@@ -152,12 +153,12 @@ pub(crate) async fn password_login(
     Ok(start_session(state, user.id).await?)
 }
 
-/// Creates an account and returns the token of its first session.
+/// Creates an account and starts its first session.
 pub(crate) async fn password_signup(
     state: &AppState,
     username: &str,
     password: &str,
-) -> Result<String, ApiError> {
+) -> Result<NewSession, ApiError> {
     require_enabled(state)?;
     if !state.auth.password.signup {
         return Err(ApiError::Forbidden("creating accounts is turned off"));
@@ -215,7 +216,7 @@ pub(crate) async fn change_username(
 pub(crate) async fn change_password(
     state: &AppState,
     user: &User,
-    current_session_hash: &[u8],
+    current_session: Uuid,
     current_password: Option<&str>,
     new_password: &str,
 ) -> Result<(), ApiError> {
@@ -231,7 +232,7 @@ pub(crate) async fn change_password(
     check_new_password(new_password)?;
     let hash = hash_password(new_password).await?;
     database::set_password(&state.pool, user.id, &hash).await?;
-    database::delete_other_sessions(&state.pool, user.id, current_session_hash).await?;
+    database::delete_other_sessions(&state.pool, user.id, current_session).await?;
     tracing::info!(user_id = user.id, "changed the password");
     Ok(())
 }

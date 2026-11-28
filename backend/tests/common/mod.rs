@@ -2,7 +2,9 @@
 
 use chrono::{Duration as Days, Utc};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
-use firn::authentication::{Auth, OidcSettings, PasswordSettings, SESSION_COOKIE};
+use firn::authentication::{
+    ACCESS_COOKIE, AccessKeys, Auth, OidcSettings, PasswordSettings, REFRESH_COOKIE,
+};
 use firn::database::{self, Pool};
 use firn::files::FileStore;
 use firn::garmin::GarminClient;
@@ -85,6 +87,10 @@ pub fn secret_box() -> SecretBox {
     SecretBox::new(SECRET).unwrap()
 }
 
+pub fn access_keys() -> AccessKeys {
+    AccessKeys::new(SECRET)
+}
+
 /// The account that tests act as, created on first use.
 pub async fn user(pool: &Pool) -> i64 {
     user_named(pool, "tester").await
@@ -97,18 +103,19 @@ pub async fn user_named(pool: &Pool, subject: &str) -> i64 {
     user.id
 }
 
-/// A `Cookie` header with a new session of the account.
+/// A `Cookie` header with the access and refresh tokens of a new session of the account.
 pub async fn cookie_for(pool: &Pool, user_id: i64) -> String {
-    let token = secret::random_token();
-    database::create_session(
+    let refresh = secret::random_token();
+    let session_id = database::create_session(
         pool,
         user_id,
-        &secret::sha256(&token),
+        &secret::sha256(&refresh),
         Utc::now() + Days::days(1),
     )
     .await
     .unwrap();
-    format!("{SESSION_COOKIE}={token}")
+    let access = access_keys().issue(user_id, session_id).unwrap();
+    format!("{ACCESS_COOKIE}={access}; {REFRESH_COOKIE}={refresh}")
 }
 
 pub async fn cookie(pool: &Pool) -> String {
@@ -153,7 +160,13 @@ pub async fn state_with_auth(
             retry_delay: Duration::ZERO,
             health_history_days: 2,
         },
-        Auth::new(PUBLIC_URL.to_owned(), oidc, password, secret_box()),
+        Auth::new(
+            PUBLIC_URL.to_owned(),
+            oidc,
+            password,
+            secret_box(),
+            access_keys(),
+        ),
     )
 }
 

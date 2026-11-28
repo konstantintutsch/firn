@@ -123,6 +123,15 @@ async fn claim_activities(connection: &mut AsyncPgConnection, user_id: i64) -> Q
     Ok(())
 }
 
+pub async fn user_by_id(pool: &Pool, user_id: i64) -> Result<Option<User>> {
+    Ok(users::table
+        .find(user_id)
+        .select(User::as_select())
+        .first(&mut pool.get().await?)
+        .await
+        .optional()?)
+}
+
 /// The account with this username, which must already be lowercase.
 pub async fn user_by_username(pool: &Pool, username: &str) -> Result<Option<User>> {
     Ok(users::table

@@ -89,7 +89,7 @@ async fn save(
 )]
 pub(super) async fn list_routes(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
 ) -> Result<Json<RouteList>, ApiError> {
     Ok(Json(RouteList {
         routes: database::list_routes(&state.pool, user.id).await?,
@@ -113,7 +113,7 @@ pub(super) async fn list_routes(
 )]
 pub(super) async fn create_route(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
     Json(request): Json<NewRouteFromActivity>,
 ) -> Result<(StatusCode, Json<RouteSummary>), ApiError> {
@@ -168,7 +168,7 @@ pub(super) async fn create_route(
 )]
 pub(super) async fn import_route(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(query): Query<RouteImportQuery>,
     headers: HeaderMap,
     body: Bytes,
@@ -197,7 +197,7 @@ pub(super) async fn import_route(
 )]
 pub(super) async fn route(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RouteDetail>, ApiError> {
     let (route, points) = database::route(&state.pool, user.id, id)
@@ -225,7 +225,7 @@ pub(super) async fn route(
 )]
 pub(super) async fn update_route(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
     Json(change): Json<RouteChange>,
@@ -255,7 +255,7 @@ pub(super) async fn update_route(
 )]
 pub(super) async fn delete_route(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
@@ -277,7 +277,7 @@ pub(super) async fn delete_route(
 )]
 pub(super) async fn route_file(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
     let (route, points) = database::route(&state.pool, user.id, id)

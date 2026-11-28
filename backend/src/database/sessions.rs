@@ -2,40 +2,43 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use uuid::Uuid;
 
 use super::Pool;
-use crate::database::schema::{sessions, users};
-use crate::models::User;
+use crate::database::schema::sessions;
 
-/// Also removes expired sessions of all accounts, so that they do not pile up.
+/// Returns the session's ID. Also removes expired sessions of all accounts, so
+/// that they do not pile up.
 pub async fn create_session(
     pool: &Pool,
     user_id: i64,
     token_hash: &[u8],
     expires_at: DateTime<Utc>,
-) -> Result<()> {
+) -> Result<Uuid> {
     let mut connection = pool.get().await?;
     diesel::delete(sessions::table.filter(sessions::expires_at.le(diesel::dsl::now)))
         .execute(&mut connection)
         .await?;
+    let id = Uuid::new_v4();
     diesel::insert_into(sessions::table)
         .values((
+            sessions::id.eq(id),
             sessions::token_hash.eq(token_hash),
             sessions::user_id.eq(user_id),
             sessions::expires_at.eq(expires_at),
         ))
         .execute(&mut connection)
         .await?;
-    Ok(())
+    Ok(id)
 }
 
-/// The account of a session that has not expired.
-pub async fn session_user(pool: &Pool, token_hash: &[u8]) -> Result<Option<User>> {
+/// The ID and the account of the session with this refresh token, if it has
+/// not expired. Sessions go with their account.
+pub async fn session_by_token(pool: &Pool, token_hash: &[u8]) -> Result<Option<(Uuid, i64)>> {
     Ok(sessions::table
-        .inner_join(users::table)
         .filter(sessions::token_hash.eq(token_hash))
         .filter(sessions::expires_at.gt(diesel::dsl::now))
-        .select(User::as_select())
+        .select((sessions::id, sessions::user_id))
         .first(&mut pool.get().await?)
         .await
         .optional()?)
@@ -55,13 +58,13 @@ pub async fn delete_session(pool: &Pool, token_hash: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Ends all sessions of the account except the one with `keep_hash`, after its
+/// Ends all sessions of the account except the one with `keep_id`, after its
 /// password changed.
-pub async fn delete_other_sessions(pool: &Pool, user_id: i64, keep_hash: &[u8]) -> Result<()> {
+pub async fn delete_other_sessions(pool: &Pool, user_id: i64, keep_id: Uuid) -> Result<()> {
     diesel::delete(
         sessions::table
             .filter(sessions::user_id.eq(user_id))
-            .filter(sessions::token_hash.ne(keep_hash)),
+            .filter(sessions::id.ne(keep_id)),
     )
     .execute(&mut pool.get().await?)
     .await?;

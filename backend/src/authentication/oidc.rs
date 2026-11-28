@@ -10,6 +10,7 @@ use tokio::sync::OnceCell;
 use crate::secret::SecretBox;
 
 use super::password::PasswordSettings;
+use super::token::AccessKeys;
 
 /// How long a person has to sign in at the provider.
 pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(600);
@@ -50,6 +51,7 @@ pub struct Auth {
     pub(super) discovery: OnceCell<Discovery>,
     pub(super) pending: Mutex<HashMap<String, PendingLogin>>,
     pub secret_box: SecretBox,
+    pub(crate) access_keys: AccessKeys,
 }
 
 impl Auth {
@@ -58,6 +60,7 @@ impl Auth {
         oidc: Option<OidcSettings>,
         password: PasswordSettings,
         secret_box: SecretBox,
+        access_keys: AccessKeys,
     ) -> Self {
         let roots = oidc
             .as_ref()
@@ -77,6 +80,7 @@ impl Auth {
             discovery: OnceCell::new(),
             pending: Mutex::default(),
             secret_box,
+            access_keys,
         }
     }
 
