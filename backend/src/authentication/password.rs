@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use const_format::concatcp;
 
 use crate::database;
 use crate::endpoints::ApiError;
@@ -83,9 +84,11 @@ pub(crate) fn normalize_username(username: &str) -> Result<String, ApiError> {
         return Err(ApiError::BadRequest("the username is empty"));
     }
     if username.chars().count() > MAX_USERNAME_CHARS {
-        return Err(ApiError::BadRequest(
-            "the username is longer than 64 characters",
-        ));
+        return Err(ApiError::BadRequest(concatcp!(
+            "the username is longer than ",
+            MAX_USERNAME_CHARS,
+            " characters"
+        )));
     }
     let allowed = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '@');
     if !username.chars().all(allowed) {
@@ -98,9 +101,11 @@ pub(crate) fn normalize_username(username: &str) -> Result<String, ApiError> {
 
 pub(crate) fn check_new_password(password: &str) -> Result<(), ApiError> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(ApiError::BadRequest(
-            "the password needs at least 8 characters",
-        ));
+        return Err(ApiError::BadRequest(concatcp!(
+            "the password needs at least ",
+            MIN_PASSWORD_CHARS,
+            " characters"
+        )));
     }
     if password.len() > MAX_PASSWORD_BYTES {
         return Err(ApiError::BadRequest("the password is too long"));

@@ -9,6 +9,7 @@ axum = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 base64 = "0.22"
+const_format = "0.2"
 diesel = { version = "2.3", features = ["postgres_backend", "chrono", "serde_json", "uuid"] }
 diesel-async = { version = "0.9", features = ["postgres", "deadpool", "migrations"] }
 diesel_migrations = "2.3"
