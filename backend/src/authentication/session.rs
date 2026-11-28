@@ -3,6 +3,7 @@ use axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
 
 use crate::database;
 use crate::endpoints::ApiError;
@@ -26,6 +27,14 @@ impl FromRequestParts<AppState> for CurrentUser {
             .map(CurrentUser)
             .ok_or(ApiError::Unauthorized)
     }
+}
+
+/// Returns the token of a new session of the account.
+pub(crate) async fn start_session(state: &AppState, user_id: i64) -> anyhow::Result<String> {
+    let token = secret::random_token();
+    let expires = Utc::now() + chrono::Duration::days(SESSION_DAYS);
+    database::create_session(&state.pool, user_id, &secret::sha256(&token), expires).await?;
+    Ok(token)
 }
 
 pub(crate) fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {

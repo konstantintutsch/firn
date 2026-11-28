@@ -7,6 +7,8 @@ use axum::response::{IntoResponse, Response};
 pub enum ApiError {
     BadRequest(&'static str),
     Unauthorized,
+    /// The username is unknown or the password is wrong, without telling which.
+    WrongPassword,
     NotFound(&'static str),
     Forbidden(&'static str),
     Conflict(&'static str),
@@ -21,6 +23,10 @@ impl IntoResponse for ApiError {
         let (status, error) = match self {
             ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, message.to_owned()),
             ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "sign in first".to_owned()),
+            ApiError::WrongPassword => (
+                StatusCode::UNAUTHORIZED,
+                "wrong username or password".to_owned(),
+            ),
             ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, message.to_owned()),
             ApiError::NotFound(message) => (StatusCode::NOT_FOUND, message.to_owned()),
             ApiError::BadGateway(message) => (StatusCode::BAD_GATEWAY, message),

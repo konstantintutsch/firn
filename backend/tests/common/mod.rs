@@ -2,7 +2,7 @@
 
 use chrono::{Duration as Days, Utc};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
-use firn::authentication::{Auth, OidcSettings, SESSION_COOKIE};
+use firn::authentication::{Auth, OidcSettings, PasswordSettings, SESSION_COOKIE};
 use firn::database::{self, Pool};
 use firn::files::FileStore;
 use firn::garmin::GarminClient;
@@ -91,7 +91,7 @@ pub async fn user(pool: &Pool) -> i64 {
 }
 
 pub async fn user_named(pool: &Pool, subject: &str) -> i64 {
-    let (user, _) = database::sign_in_user(pool, ISSUER, subject, None, Some(subject))
+    let (user, _) = database::sign_in_user(pool, ISSUER, subject, None, Some(subject), None)
         .await
         .unwrap();
     user.id
@@ -126,6 +126,18 @@ pub async fn state_with_oidc(
     api_key: Option<&str>,
     oidc: Option<OidcSettings>,
 ) -> AppState {
+    state_with_auth(pool, base_url, api_key, oidc, PasswordSettings::default()).await
+}
+
+pub const PUBLIC_URL: &str = "https://firn.example";
+
+pub async fn state_with_auth(
+    pool: Pool,
+    base_url: &str,
+    api_key: Option<&str>,
+    oidc: Option<OidcSettings>,
+    password: PasswordSettings,
+) -> AppState {
     let user_id = user(&pool).await;
     let sealed = api_key.map(|key| secret_box().seal(key).unwrap());
     database::set_garmin_key(&pool, user_id, sealed.as_deref())
@@ -141,7 +153,7 @@ pub async fn state_with_oidc(
             retry_delay: Duration::ZERO,
             health_history_days: 2,
         },
-        Auth::new(oidc, secret_box()),
+        Auth::new(PUBLIC_URL.to_owned(), oidc, password, secret_box()),
     )
 }
 

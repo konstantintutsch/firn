@@ -9,6 +9,8 @@ use tokio::sync::OnceCell;
 
 use crate::secret::SecretBox;
 
+use super::password::PasswordSettings;
+
 /// How long a person has to sign in at the provider.
 pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(600);
 /// Sign-ins that can be under way at once, so that repeated calls cannot fill the memory.
@@ -21,24 +23,8 @@ pub struct OidcSettings {
     pub client_id: String,
     /// `None` for a public client, which only proves itself with PKCE.
     pub client_secret: Option<String>,
-    /// The address of the app, like `https://firn.example.com`.
-    pub public_url: String,
     /// Certificates to trust besides the system's, for a provider with its own CA.
     pub extra_roots: Vec<reqwest::Certificate>,
-}
-
-impl OidcSettings {
-    pub(super) fn redirect_url(&self) -> String {
-        format!(
-            "{}/api/auth/callback",
-            self.public_url.trim_end_matches('/')
-        )
-    }
-
-    /// Browsers drop secure cookies on plain HTTP, which localhost may use.
-    pub(super) fn secure_cookies(&self) -> bool {
-        self.public_url.starts_with("https://")
-    }
 }
 
 #[derive(Deserialize)]
@@ -56,7 +42,10 @@ pub(super) struct PendingLogin {
 }
 
 pub struct Auth {
+    /// The address of the app, like `https://firn.example.com`.
+    pub(super) public_url: String,
     pub(super) oidc: Option<OidcSettings>,
+    pub(crate) password: PasswordSettings,
     pub(super) http: Client,
     pub(super) discovery: OnceCell<Discovery>,
     pub(super) pending: Mutex<HashMap<String, PendingLogin>>,
@@ -64,7 +53,12 @@ pub struct Auth {
 }
 
 impl Auth {
-    pub fn new(oidc: Option<OidcSettings>, secret_box: SecretBox) -> Self {
+    pub fn new(
+        public_url: String,
+        oidc: Option<OidcSettings>,
+        password: PasswordSettings,
+        secret_box: SecretBox,
+    ) -> Self {
         let roots = oidc
             .as_ref()
             .map(|oidc| oidc.extra_roots.clone())
@@ -76,7 +70,9 @@ impl Auth {
             .build()
             .expect("default TLS backend is available");
         Self {
+            public_url,
             oidc,
+            password,
             http,
             discovery: OnceCell::new(),
             pending: Mutex::default(),
@@ -84,8 +80,20 @@ impl Auth {
         }
     }
 
-    pub(super) fn secure_cookies(&self) -> bool {
-        self.oidc.as_ref().is_some_and(OidcSettings::secure_cookies)
+    pub(crate) fn has_oidc(&self) -> bool {
+        self.oidc.is_some()
+    }
+
+    pub(super) fn redirect_url(&self) -> String {
+        format!(
+            "{}/api/auth/callback",
+            self.public_url.trim_end_matches('/')
+        )
+    }
+
+    /// Browsers drop secure cookies on plain HTTP, which localhost may use.
+    fn secure_cookies(&self) -> bool {
+        self.public_url.starts_with("https://")
     }
 
     pub(super) async fn discovery(&self, oidc: &OidcSettings) -> anyhow::Result<&Discovery> {

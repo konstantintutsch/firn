@@ -1,4 +1,4 @@
-//! `/api/me`: the signed-in account and its Garmin key.
+//! `/api/me`: the signed-in account, its password and its Garmin key.
 
 use axum::Json;
 use axum::extract::State;
@@ -9,16 +9,21 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::{ApiError, require_header};
-use crate::authentication::{CurrentUser, SESSION_COOKIE};
+use crate::authentication::{self, CurrentUser, SESSION_COOKIE, cookie};
 use crate::database;
 use crate::garmin::{GarminClient, GarminError};
-use crate::models::{ErrorBody, GarminKey, Me};
+use crate::models::{ErrorBody, GarminKey, Me, SetPassword};
+use crate::secret;
 use crate::state::AppState;
 
 pub(super) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(me, delete_me))
         .routes(routes!(set_garmin_key, delete_garmin_key))
+        // With a limit for each client, to slow down guessing the current password.
+        .merge(authentication::limited(
+            OpenApiRouter::new().routes(routes!(set_password, delete_password)),
+        ))
 }
 
 /// Deletes the account with all its activities, files, health data and
@@ -64,13 +69,83 @@ pub(super) async fn delete_me(
         (status = 401, description = "Not signed in", body = ErrorBody),
     )
 )]
-pub(super) async fn me(CurrentUser(user): CurrentUser) -> Json<Me> {
+pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<Me> {
     Json(Me {
         id: user.id,
+        can_change_username: !authentication::username_locked(&state, &user),
         name: user.name,
         email: user.email,
+        username: user.username,
         has_garmin_key: user.garmin_api_key.is_some(),
+        has_password: user.password_hash.is_some(),
+        has_oidc: user.oidc_subject.is_some(),
     })
+}
+
+/// Sets the account's password, or changes it, and ends its other sessions.
+/// Needs the current password if the account has one, and a username if it has none.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    put,
+    path = "/api/me/password",
+    request_body = SetPassword,
+    responses(
+        (status = 204, description = "Saved"),
+        (status = 400, description = "The username or password is not allowed", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "The current password is wrong, the username comes from the provider, passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 409, description = "The username is taken, or the provider gave none", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn set_password(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+    Json(body): Json<SetPassword>,
+) -> Result<StatusCode, ApiError> {
+    require_header(&headers)?;
+    let session = cookie(&headers, SESSION_COOKIE).ok_or(ApiError::Unauthorized)?;
+    authentication::change_password(
+        &state,
+        &user,
+        &secret::sha256(session),
+        body.username.as_deref(),
+        body.current_password.as_deref(),
+        &body.new_password,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes the account's username and password. Only for accounts that can
+/// also sign in through OpenID Connect.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    delete,
+    path = "/api/me/password",
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "The X-Requested-With header is missing", body = ErrorBody),
+        (status = 409, description = "The account has no other way to sign in", body = ErrorBody),
+    )
+)]
+pub(super) async fn delete_password(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
+    require_header(&headers)?;
+    if user.oidc_subject.is_none() {
+        return Err(ApiError::Conflict(
+            "the account has no other way to sign in",
+        ));
+    }
+    database::remove_password(&state.pool, user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Saves the account's Garmin Personal API key, after checking that Garmin accepts it.

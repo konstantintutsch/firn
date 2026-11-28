@@ -15,7 +15,8 @@ use crate::secret::{self};
 use crate::state::AppState;
 
 use super::oidc::{Auth, LOGIN_TIMEOUT, MAX_PENDING_LOGINS, PendingLogin};
-use super::session::{SESSION_DAYS, cookie, redirect};
+use super::password::normalize_username;
+use super::session::{cookie, redirect, start_session};
 
 pub(crate) const LOGIN_COOKIE: &str = "firn_login";
 
@@ -55,7 +56,7 @@ pub(crate) async fn begin_login(auth: &Auth) -> Result<Response, ApiError> {
     url.query_pairs_mut()
         .append_pair("response_type", "code")
         .append_pair("client_id", &oidc.client_id)
-        .append_pair("redirect_uri", &oidc.redirect_url())
+        .append_pair("redirect_uri", &auth.redirect_url())
         .append_pair("scope", "openid email profile")
         .append_pair("state", &login_state)
         .append_pair("nonce", &nonce)
@@ -149,7 +150,7 @@ pub(crate) async fn finish_login(
         ("code", code.as_str()),
         ("code_verifier", pending.verifier.as_str()),
     ];
-    let redirect_url = oidc.redirect_url();
+    let redirect_url = auth.redirect_url();
     form.push(("redirect_uri", &redirect_url));
     let mut request = auth.http.post(&discovery.token_endpoint);
     match &oidc.client_secret {
@@ -180,8 +181,9 @@ pub(crate) async fn finish_login(
     }
 
     let mut email = claims.email;
-    let mut name = claims.name.or(claims.preferred_username);
-    if (email.is_none() || name.is_none())
+    let mut name = claims.name;
+    let mut preferred_username = claims.preferred_username;
+    if (email.is_none() || name.is_none() || preferred_username.is_none())
         && let (Some(endpoint), Some(access_token)) =
             (&discovery.userinfo_endpoint, &tokens.access_token)
     {
@@ -198,8 +200,12 @@ pub(crate) async fn finish_login(
             anyhow::bail!("the user info is about someone else");
         }
         email = email.or(info.email);
-        name = name.or(info.name).or(info.preferred_username);
+        name = name.or(info.name);
+        preferred_username = preferred_username.or(info.preferred_username);
     }
+    let name = name.or(preferred_username.clone());
+    // Names that a password account could not have are left out.
+    let username = preferred_username.and_then(|username| normalize_username(&username).ok());
 
     let (user, _) = database::sign_in_user(
         &state.pool,
@@ -207,14 +213,11 @@ pub(crate) async fn finish_login(
         &claims.sub,
         email.as_deref(),
         name.as_deref(),
+        username.as_deref(),
     )
     .await?;
     tracing::info!(user_id = user.id, "signed in");
-
-    let token = secret::random_token();
-    let expires = Utc::now() + chrono::Duration::days(SESSION_DAYS);
-    database::create_session(&state.pool, user.id, &secret::sha256(&token), expires).await?;
-    Ok(token)
+    start_session(state, user.id).await
 }
 
 fn id_token_claims(id_token: &str) -> anyhow::Result<Claims> {

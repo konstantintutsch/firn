@@ -111,13 +111,15 @@ diesel::table! {
 diesel::table! {
     users (id) {
         id -> Int8,
-        oidc_issuer -> Text,
-        oidc_subject -> Text,
+        oidc_issuer -> Nullable<Text>,
+        oidc_subject -> Nullable<Text>,
         email -> Nullable<Text>,
         name -> Nullable<Text>,
         garmin_api_key -> Nullable<Bytea>,
         created_at -> Timestamptz,
         last_sync -> Nullable<Jsonb>,
+        username -> Nullable<Text>,
+        password_hash -> Nullable<Text>,
     }
 }
 

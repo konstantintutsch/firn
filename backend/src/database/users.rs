@@ -1,6 +1,7 @@
 use anyhow::Result;
 use diesel::prelude::*;
-use diesel_async::{AsyncConnection, RunQueryDsl};
+use diesel::result::{DatabaseErrorKind, Error as DieselError};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde_json::Value;
 
 use super::Pool;
@@ -9,20 +10,23 @@ use crate::models::User;
 
 /// Finds or creates the account of an OpenID Connect identity. The first account
 /// claims the activities that were saved before accounts existed.
+///
+/// The account takes the provider's `username`, which must already be
+/// lowercase, unless another account has it. The identity is only ever linked
+/// by issuer and subject, never by username, so that a provider cannot sign in
+/// to an account with a password that happens to have the same name.
 pub async fn sign_in_user(
     pool: &Pool,
     issuer: &str,
     subject: &str,
     email: Option<&str>,
     name: Option<&str>,
+    username: Option<&str>,
 ) -> Result<(User, bool)> {
     let mut connection = pool.get().await?;
     let result = connection
-        .transaction::<_, diesel::result::Error, _>(async |connection| {
-            // Serializes first sign-ins, so that only one account can be first.
-            diesel::sql_query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
-                .execute(&mut *connection)
-                .await?;
+        .transaction::<_, DieselError, _>(async |connection| {
+            lock_users(&mut *connection).await?;
             let existing: Option<User> = users::table
                 .filter(users::oidc_issuer.eq(issuer))
                 .filter(users::oidc_subject.eq(subject))
@@ -30,39 +34,171 @@ pub async fn sign_in_user(
                 .first(&mut *connection)
                 .await
                 .optional()?;
+            let username = match username {
+                Some(username) => {
+                    free_username(&mut *connection, username, existing.as_ref()).await?
+                }
+                None => None,
+            };
             if let Some(user) = existing {
+                // Keeps the old username if the provider has none, since a password needs one.
                 let user = diesel::update(users::table.find(user.id))
-                    .set((users::email.eq(email), users::name.eq(name)))
+                    .set((
+                        users::email.eq(email),
+                        users::name.eq(name),
+                        users::username.eq(username.or(user.username.as_deref())),
+                    ))
                     .returning(User::as_returning())
                     .get_result(&mut *connection)
                     .await?;
                 return Ok((user, false));
             }
-            let is_first = users::table
-                .count()
-                .get_result::<i64>(&mut *connection)
-                .await?
-                == 0;
+            let is_first = is_first_account(&mut *connection).await?;
             let user = diesel::insert_into(users::table)
                 .values((
                     users::oidc_issuer.eq(issuer),
                     users::oidc_subject.eq(subject),
                     users::email.eq(email),
                     users::name.eq(name),
+                    users::username.eq(username),
                 ))
                 .returning(User::as_returning())
                 .get_result(&mut *connection)
                 .await?;
             if is_first {
-                diesel::update(activities::table.filter(activities::user_id.is_null()))
-                    .set(activities::user_id.eq(user.id))
-                    .execute(&mut *connection)
-                    .await?;
+                claim_activities(&mut *connection, user.id).await?;
             }
             Ok((user, is_first))
         })
         .await?;
     Ok(result)
+}
+
+/// Creates an account that signs in with a password. `None` if the username is
+/// taken. The first account claims the activities that were saved before
+/// accounts existed.
+pub async fn create_password_user(
+    pool: &Pool,
+    username: &str,
+    password_hash: &str,
+) -> Result<Option<User>> {
+    let mut connection = pool.get().await?;
+    let result = connection
+        .transaction::<_, DieselError, _>(async |connection| {
+            lock_users(&mut *connection).await?;
+            let is_first = is_first_account(&mut *connection).await?;
+            let user = diesel::insert_into(users::table)
+                .values((
+                    users::username.eq(username),
+                    users::password_hash.eq(password_hash),
+                ))
+                .returning(User::as_returning())
+                .get_result(&mut *connection)
+                .await?;
+            if is_first {
+                claim_activities(&mut *connection, user.id).await?;
+            }
+            Ok(user)
+        })
+        .await;
+    match result {
+        Ok(user) => Ok(Some(user)),
+        Err(DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _)) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// `username` if no account other than `user` has it.
+async fn free_username<'a>(
+    connection: &mut AsyncPgConnection,
+    username: &'a str,
+    user: Option<&User>,
+) -> QueryResult<Option<&'a str>> {
+    let owner: Option<i64> = users::table
+        .filter(users::username.eq(username))
+        .select(users::id)
+        .first(connection)
+        .await
+        .optional()?;
+    let free = owner.is_none() || owner == user.map(|user| user.id);
+    if !free {
+        tracing::warn!("the username {username} from the provider is taken by another account");
+    }
+    Ok(free.then_some(username))
+}
+
+/// Serializes the creation of accounts, so that only one account can be first.
+async fn lock_users(connection: &mut AsyncPgConnection) -> QueryResult<()> {
+    diesel::sql_query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+async fn is_first_account(connection: &mut AsyncPgConnection) -> QueryResult<bool> {
+    Ok(users::table.count().get_result::<i64>(connection).await? == 0)
+}
+
+async fn claim_activities(connection: &mut AsyncPgConnection, user_id: i64) -> QueryResult<()> {
+    diesel::update(activities::table.filter(activities::user_id.is_null()))
+        .set(activities::user_id.eq(user_id))
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+/// The account with this username, which must already be lowercase.
+pub async fn user_by_username(pool: &Pool, username: &str) -> Result<Option<User>> {
+    Ok(users::table
+        .filter(users::username.eq(username))
+        .select(User::as_select())
+        .first(&mut pool.get().await?)
+        .await
+        .optional()?)
+}
+
+/// Saves a new password hash, and with `username` also a new username. False if
+/// the username is taken.
+pub async fn set_password(
+    pool: &Pool,
+    user_id: i64,
+    username: Option<&str>,
+    password_hash: &str,
+) -> Result<bool> {
+    let mut connection = pool.get().await?;
+    let target = users::table.find(user_id);
+    let result = match username {
+        Some(username) => {
+            diesel::update(target)
+                .set((
+                    users::username.eq(username),
+                    users::password_hash.eq(password_hash),
+                ))
+                .execute(&mut connection)
+                .await
+        }
+        None => {
+            diesel::update(target)
+                .set(users::password_hash.eq(password_hash))
+                .execute(&mut connection)
+                .await
+        }
+    };
+    match result {
+        Ok(_) => Ok(true),
+        Err(DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _)) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Removes the password and keeps the username. Only for accounts that sign in
+/// through OpenID Connect, which the database checks.
+pub async fn remove_password(pool: &Pool, user_id: i64) -> Result<()> {
+    diesel::update(users::table.find(user_id))
+        .set(users::password_hash.eq(None::<String>))
+        .execute(&mut pool.get().await?)
+        .await?;
+    Ok(())
 }
 
 /// The status of the account's last finished sync.

@@ -118,6 +118,7 @@ impl Provider {
             "nonce": nonce,
             "email": "person@example.com",
             "name": "Person",
+            "preferred_username": "Person.One",
         })
     }
 }
@@ -132,7 +133,6 @@ async fn app(provider: &Provider, garmin: &str) -> AppState {
             issuer: provider.issuer.clone(),
             client_id: CLIENT_ID.to_owned(),
             client_secret: Some("secret".to_owned()),
-            public_url: "https://firn.example".to_owned(),
             extra_roots: Vec::new(),
         }),
     )
@@ -211,6 +211,7 @@ async fn reads_the_profile_from_user_info_if_the_token_has_none() {
     let mut claims = provider.claims(&nonce);
     claims.as_object_mut().unwrap().remove("email");
     claims.as_object_mut().unwrap().remove("name");
+    claims.as_object_mut().unwrap().remove("preferred_username");
     provider.answer_token(claims).await;
 
     let response = callback(&state, &login_state, &cookie).await;
@@ -415,7 +416,7 @@ async fn saves_a_garmin_key_that_garmin_accepts_encrypted() {
     assert_eq!(me["has_garmin_key"], true);
     assert!(!me.to_string().contains("good-key"));
 
-    let (user, _) = database::sign_in_user(&pool, common::ISSUER, "tester", None, None)
+    let (user, _) = database::sign_in_user(&pool, common::ISSUER, "tester", None, None, None)
         .await
         .unwrap();
     let sealed = user.garmin_api_key.unwrap();
@@ -525,4 +526,76 @@ async fn limits_the_sign_ins_of_each_client() {
 
     let response = logout("203.0.113.2").await.unwrap();
     assert_ne!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+/// Signs in through the provider and returns the session's `Cookie` header.
+async fn sign_in(state: &AppState, provider: &Provider) -> String {
+    let (login_state, nonce, cookie) = start_login(state).await;
+    provider.answer_token(provider.claims(&nonce)).await;
+    let response = callback(state, &login_state, &cookie).await;
+    set_cookies(&response)
+        .into_iter()
+        .find(|cookie| cookie.starts_with("firn_session=") && cookie.len() > 20)
+        .unwrap()
+}
+
+async fn me_json(state: &AppState, cookie: &str) -> Value {
+    let request = Request::get("/api/me")
+        .header("cookie", cookie)
+        .body(Body::empty())
+        .unwrap();
+    json_body(send(state, request).await).await
+}
+
+fn put_password(cookie: &str, body: Value) -> Request<Body> {
+    Request::put("/api/me/password")
+        .header("cookie", cookie)
+        .header("x-requested-with", "firn")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_username_comes_from_the_provider() {
+    let provider = provider().await;
+    let state = app(&provider, "http://unused").await;
+    let cookie = sign_in(&state, &provider).await;
+    let me = me_json(&state, &cookie).await;
+    assert_eq!(me["username"], "person.one");
+    assert_eq!(me["can_change_username"], false);
+
+    let rename = put_password(
+        &cookie,
+        json!({"username": "someone", "new_password": "a long password"}),
+    );
+    assert_eq!(send(&state, rename).await.status(), StatusCode::FORBIDDEN);
+    let request = put_password(&cookie, json!({"new_password": "a long password"}));
+    assert_eq!(send(&state, request).await.status(), StatusCode::NO_CONTENT);
+
+    let login = Request::post("/api/auth/password/login")
+        .header("x-requested-with", "firn")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"username": "person.one", "password": "a long password"}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(send(&state, login).await.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn a_taken_username_does_not_link_the_provider_to_that_account() {
+    let provider = provider().await;
+    let state = app(&provider, "http://unused").await;
+    let other = database::create_password_user(state.pool(), "person.one", "$argon2id$made-up")
+        .await
+        .unwrap()
+        .unwrap();
+
+    let cookie = sign_in(&state, &provider).await;
+    let me = me_json(&state, &cookie).await;
+    assert_ne!(me["id"], other.id);
+    assert_eq!(me["username"], Value::Null);
+    let request = put_password(&cookie, json!({"new_password": "a long password"}));
+    assert_eq!(send(&state, request).await.status(), StatusCode::CONFLICT);
 }
