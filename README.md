@@ -162,7 +162,8 @@ Apple Health export.
   the account's other sessions. Accounts that sign in through OpenID Connect
   can add a password under **Settings → Password**. Their username is the
   provider's `preferred_username` and cannot be changed while OpenID Connect is
-  set up.
+  set up. Other accounts change it under **Settings → Username**, with their
+  password.
 - All data requires a session, and each account sees only its own data.
 - **Settings → Delete account** deletes all of an account's data in Firn. Data
   on Garmin Connect stays.
