@@ -2208,13 +2208,3 @@ a.chart-tooltip-row:focus-visible {
 .form-dialog form > p {
   margin: 0;
 }
-
-/* A username that comes from single sign-on. */
-input[readonly] {
-  color: var(--ink-muted);
-  cursor: default;
-}
-
-input[readonly]:hover {
-  background: var(--fill);
-}

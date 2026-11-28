@@ -315,31 +315,93 @@ function setUpKey() {
   });
 }
 
-/** Wires the dialog that sets, changes and removes the password, if passwords are turned on. */
+/** Wires the username and password dialogs, if passwords are turned on. */
 async function setUpPassword() {
   try {
     if (!(await authMethods()).password) return;
   } catch {
     return;
   }
-  const { dialog, message } = setUpDialog("password");
-  const form = document.querySelector("#password-form");
-  const { username, current_password: current, new_password: next } = form.elements;
-  const remove = document.querySelector("#password-remove");
+  const showPassword = setUpPasswordDialog();
+  setUpUsernameDialog(showPassword);
+}
 
-  /** Fills the dialog in for the account as it is now. */
+/**
+ * Wires the dialog that sets and changes the username. The username of an
+ * account that signs in through single sign-on comes from the provider, which
+ * links the account by it, so the button stays hidden for those.
+ */
+function setUpUsernameDialog(onChange) {
+  const { dialog, message } = setUpDialog("username");
+  const form = document.querySelector("#username-form");
+  const { username, current_password: current } = form.elements;
+
   const show = () => {
     username.value = account.username ?? "";
-    // From the provider, which links the account by it, so it cannot change here.
-    username.readOnly = !account.can_change_username;
-    username.required = account.can_change_username && !account.username;
     current.closest("label").hidden = !account.has_password;
     current.required = account.has_password;
+  };
+  show();
+  dialog.addEventListener("close", () => {
+    current.value = "";
+    show();
+  });
+  document.querySelector("#username-open").hidden = !account.can_change_username;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      const response = await send("/api/me/username", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: username.value,
+          current_password: account.has_password ? current.value : null,
+        }),
+      });
+      if (response.ok) {
+        account.username = username.value.trim().toLowerCase();
+        dialog.close();
+        onChange();
+        showSettings(t("Username saved."));
+      } else {
+        message.textContent = await errorMessage(response, t("Could not save the username."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+/** Wires the dialog that sets, changes and removes the password. Returns what fills it in again. */
+function setUpPasswordDialog() {
+  const { dialog, message } = setUpDialog("password");
+  const form = document.querySelector("#password-form");
+  const { current_password: current, new_password: next } = form.elements;
+  const submit = form.querySelector("button[type=submit]");
+  const remove = document.querySelector("#password-remove");
+
+  /** Fills the dialog in for the account as it is now. A password needs a username first. */
+  const show = () => {
+    const status = document.querySelector("#password-status");
+    if (!account.username) {
+      status.textContent = account.can_change_username
+        ? t("Choose a username first.")
+        : t("Your single sign-on provider gave no username that is free, so you cannot add a password.");
+    } else if (account.has_password) {
+      status.textContent = t("You can sign in as {username} with your password.", { username: account.username });
+    } else {
+      status.textContent = t("Add a password to sign in as {username}, too.", { username: account.username });
+    }
+    current.closest("label").hidden = !account.has_password;
+    current.required = account.has_password;
+    next.disabled = !account.username;
+    submit.disabled = !account.username;
     remove.hidden = !(account.has_password && account.has_oidc);
-    document.querySelector("#password-status").textContent = account.has_password
-      ? t("You can sign in as {username} with your password.", { username: account.username })
-      : t("Add a password to sign in with a username, too.");
-    document.querySelector("#username-hint").hidden = account.can_change_username;
   };
   show();
   dialog.addEventListener("close", () => {
@@ -351,21 +413,18 @@ async function setUpPassword() {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const submit = form.querySelector("button[type=submit]");
     submit.disabled = true;
     try {
       const response = await send("/api/me/password", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: account.can_change_username ? username.value.trim() || null : null,
           current_password: account.has_password ? current.value : null,
           new_password: next.value,
         }),
       });
       if (response.ok) {
         account.has_password = true;
-        account.username = username.value.trim().toLowerCase();
         dialog.close();
         showSettings(t("Password saved. Other sessions of this account are signed out."));
       } else {
@@ -393,6 +452,8 @@ async function setUpPassword() {
       message.textContent = t("Could not reach the API. Is it running?");
     }
   });
+
+  return show;
 }
 
 /** When the last sync ended, on the settings page. */

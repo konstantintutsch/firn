@@ -14,6 +14,7 @@
         <p id="key-status" class="muted"></p>
         <div class="panel-actions">
           <button id="key-open" class="panel-button" type="button" data-i18n>Garmin key</button>
+          <button id="username-open" class="panel-button" type="button" hidden data-i18n>Username</button>
           <button id="password-open" class="panel-button" type="button" hidden data-i18n>Password</button>
         </div>
         <p id="settings-message" role="status"></p>
@@ -36,14 +37,27 @@
             </div>
           </form>
         </dialog>
+        <dialog id="username-dialog" class="form-dialog" aria-labelledby="username-title">
+          <form id="username-form">
+            <h3 id="username-title" data-i18n>Username</h3>
+            <p class="muted" data-i18n>You sign in with your username and password.</p>
+            <label><span data-i18n>Username</span>
+              <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+            </label>
+            <label><span data-i18n>Current password</span>
+              <input name="current_password" type="password" autocomplete="current-password">
+            </label>
+            <p id="username-message" role="status"></p>
+            <div class="panel-actions">
+              <button class="primary-button" type="submit" data-i18n>Save username</button>
+              <button id="username-cancel" class="panel-button" type="button" data-i18n>Cancel</button>
+            </div>
+          </form>
+        </dialog>
         <dialog id="password-dialog" class="form-dialog" aria-labelledby="password-title">
           <form id="password-form">
             <h3 id="password-title" data-i18n>Password</h3>
             <p id="password-status" class="muted"></p>
-            <label><span data-i18n>Username</span>
-              <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64">
-            </label>
-            <p id="username-hint" class="muted" hidden data-i18n>Your username comes from single sign-on and cannot be changed here.</p>
             <label><span data-i18n>Current password</span>
               <input name="current_password" type="password" autocomplete="current-password">
             </label>

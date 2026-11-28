@@ -76,13 +76,18 @@ const GERMAN = {
   "Save password": "Passwort speichern",
   "Remove password": "Passwort entfernen",
   "You can sign in as {username} with your password.": "Du kannst dich als {username} mit deinem Passwort anmelden.",
-  "Add a password to sign in with a username, too.": "Füge ein Passwort hinzu, um dich auch mit einem Benutzernamen anzumelden.",
   "Password saved. Other sessions of this account are signed out.":
     "Passwort gespeichert. Andere Sitzungen dieses Kontos sind abgemeldet.",
   "Garmin key": "Garmin-Schlüssel",
   "API key": "API-Schlüssel",
-  "Your username comes from single sign-on and cannot be changed here.":
-    "Dein Benutzername kommt vom Single Sign-on und kann hier nicht geändert werden.",
+  "You sign in with your username and password.": "Du meldest dich mit deinem Benutzernamen und Passwort an.",
+  "Save username": "Benutzernamen speichern",
+  "Username saved.": "Benutzername gespeichert.",
+  "Could not save the username.": "Der Benutzername konnte nicht gespeichert werden.",
+  "Choose a username first.": "Wähle zuerst einen Benutzernamen.",
+  "Your single sign-on provider gave no username that is free, so you cannot add a password.":
+    "Dein Single-Sign-on-Anbieter hat keinen freien Benutzernamen übermittelt, daher kannst du kein Passwort hinzufügen.",
+  "Add a password to sign in as {username}, too.": "Füge ein Passwort hinzu, um dich auch als {username} anzumelden.",
   "Could not save the password.": "Das Passwort konnte nicht gespeichert werden.",
   "Remove the password? You can still sign in with single sign-on.":
     "Passwort entfernen? Du kannst dich weiterhin mit Single Sign-on anmelden.",
@@ -269,6 +274,7 @@ const GERMAN = {
   "the password is too long": "Das Passwort ist zu lang.",
   "choose a username first": "Wähle zuerst einen Benutzernamen.",
   "the current password is wrong": "Das aktuelle Passwort ist falsch.",
+  "the current password is missing": "Das aktuelle Passwort fehlt.",
   "signing in with a password is turned off": "Die Anmeldung mit Passwort ist ausgeschaltet.",
   "creating accounts is turned off": "Das Erstellen von Konten ist ausgeschaltet.",
   "the account has no other way to sign in": "Das Konto hat keine andere Möglichkeit, sich anzumelden.",
