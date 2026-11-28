@@ -16,7 +16,7 @@ use crate::state::AppState;
 
 use super::oidc::{Auth, LOGIN_TIMEOUT, MAX_PENDING_LOGINS, PendingLogin};
 use super::password::normalize_username;
-use super::session::{cookie, redirect, start_session};
+use super::session::{NewSession, cookie, redirect, start_session};
 
 pub(crate) const LOGIN_COOKIE: &str = "firn_login";
 
@@ -120,12 +120,12 @@ impl Audience {
     }
 }
 
-/// Returns the token of the new session.
+/// Starts a session of the account that signed in.
 pub(crate) async fn finish_login(
     state: &AppState,
     headers: &HeaderMap,
     query: CallbackQuery,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<NewSession> {
     let auth = &state.auth;
     let oidc = auth.oidc.as_ref().context("OpenID Connect is not set up")?;
     if let Some(error) = query.error {

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use firn::authentication::{Auth, OidcSettings, PasswordSettings};
+use firn::authentication::{AccessKeys, Auth, OidcSettings, PasswordSettings};
 use firn::endpoints;
 use firn::files::FileStore;
 use firn::garmin::DEFAULT_BASE_URL;
@@ -98,7 +98,9 @@ async fn main() -> Result<()> {
     backfill::backfill_vo2_max(&pool, &files).await?;
     backfill::backfill_devices(&pool, &files).await?;
 
-    let secret_box = SecretBox::new(&secret_env("APP_SECRET").unwrap_or_default())?;
+    let secret = secret_env("APP_SECRET").unwrap_or_default();
+    let secret_box = SecretBox::new(&secret)?;
+    let access_keys = AccessKeys::new(&secret);
     let extra_roots = match &cli.oidc_ca_cert {
         Some(path) => {
             let pem = std::fs::read(path)
@@ -136,7 +138,7 @@ async fn main() -> Result<()> {
             retry_delay: Duration::from_secs(2),
             health_history_days: cli.health_history_days,
         },
-        Auth::new(cli.public_url, oidc, password, secret_box),
+        Auth::new(cli.public_url, oidc, password, secret_box, access_keys),
     );
 
     if cli.sync_interval_hours > 0 {

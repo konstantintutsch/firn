@@ -28,7 +28,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
 )]
 pub(super) async fn sync_status(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
 ) -> Result<Json<SyncStatus>, ApiError> {
     if let Some(status) = state.sync.lock().unwrap().get(&user.id) {
         return Ok(Json(status.clone()));
@@ -56,7 +56,7 @@ pub(super) async fn sync_status(
 )]
 pub(super) async fn cancel_sync(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     require_header(&headers)?;
@@ -83,10 +83,10 @@ pub(super) async fn cancel_sync(
 )]
 pub(super) async fn start_sync(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<SyncStatus>), ApiError> {
     require_header(&headers)?;
-    let status = sync::start_sync_of(&state, &user)?;
+    let status = sync::start_sync_of(&state, &user.load(&state).await?)?;
     Ok((StatusCode::ACCEPTED, Json(status)))
 }

@@ -27,3 +27,10 @@ pub struct PasswordCredentials {
     pub username: String,
     pub password: String,
 }
+
+/// A new access token, which is in a cookie.
+#[derive(Serialize, ToSchema)]
+pub struct AccessToken {
+    /// Seconds until it expires.
+    pub expires_in: i64,
+}

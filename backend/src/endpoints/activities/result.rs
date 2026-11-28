@@ -29,7 +29,7 @@ use crate::state::AppState;
 )]
 pub(super) async fn save_result(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
     Json(mut result): Json<models::RaceResult>,
@@ -76,7 +76,7 @@ pub(super) async fn save_result(
 )]
 pub(super) async fn delete_result(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {

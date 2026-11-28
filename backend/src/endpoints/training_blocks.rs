@@ -28,7 +28,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
 )]
 pub(super) async fn training_blocks(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
 ) -> Result<Json<TrainingBlocks>, ApiError> {
     Ok(Json(TrainingBlocks {
         blocks: training_blocks::training_blocks_of(&state.pool, user.id).await?,

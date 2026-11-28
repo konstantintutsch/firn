@@ -54,6 +54,17 @@ fn set_cookies(response: &Response<Body>) -> Vec<String> {
         .collect()
 }
 
+/// The `Cookie` header with the access and refresh tokens that a response sets.
+fn session_cookie(response: &Response<Body>) -> String {
+    let cookies: Vec<String> = set_cookies(response)
+        .into_iter()
+        .filter(|cookie| cookie.starts_with("firn_access=") || cookie.starts_with("firn_refresh="))
+        .filter(|cookie| !cookie.ends_with('='))
+        .collect();
+    assert_eq!(cookies.len(), 2);
+    cookies.join("; ")
+}
+
 fn query_value(url: &str, name: &str) -> String {
     reqwest::Url::parse(url)
         .unwrap()
@@ -223,10 +234,7 @@ async fn reads_the_profile_from_user_info_if_the_token_has_none() {
 
 /// Asks for the account with the session that a callback response started.
 async fn me_with(state: &AppState, callback: &Response<Body>) -> Response<Body> {
-    let session = set_cookies(callback)
-        .into_iter()
-        .find(|cookie| cookie.starts_with("firn_session=") && cookie.len() > 20)
-        .unwrap();
+    let session = session_cookie(callback);
     send(
         state,
         Request::get("/api/me")
@@ -249,7 +257,8 @@ async fn refuses_a_token_with_another_nonce() {
     assert!(
         !set_cookies(&response)
             .iter()
-            .any(|cookie| cookie.starts_with("firn_session="))
+            .any(|cookie| cookie.starts_with("firn_access=")
+                || cookie.starts_with("firn_refresh="))
     );
 }
 
@@ -335,7 +344,7 @@ async fn data_needs_a_session() {
         let response = send(
             &state,
             Request::get(uri)
-                .header("cookie", "firn_session=made-up")
+                .header("cookie", "firn_access=made-up")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -344,19 +353,28 @@ async fn data_needs_a_session() {
     }
 }
 
+fn me_request(cookie: &str) -> Request<Body> {
+    Request::get("/api/me")
+        .header("cookie", cookie)
+        .body(Body::empty())
+        .unwrap()
+}
+
+fn refresh_request(cookie: &str) -> Request<Body> {
+    Request::post("/api/auth/refresh")
+        .header("cookie", cookie)
+        .header("x-requested-with", "firn")
+        .body(Body::empty())
+        .unwrap()
+}
+
 #[tokio::test]
 async fn logout_ends_the_session() {
     let pool = common::test_pool().await;
     let cookie = common::cookie(&pool).await;
     let state = common::state(pool, "http://unused", None).await;
-    let me = |cookie: String| {
-        Request::get("/api/me")
-            .header("cookie", cookie)
-            .body(Body::empty())
-            .unwrap()
-    };
     assert_eq!(
-        send(&state, me(cookie.clone())).await.status(),
+        send(&state, me_request(&cookie)).await.status(),
         StatusCode::OK
     );
 
@@ -365,9 +383,78 @@ async fn logout_ends_the_session() {
         .header("x-requested-with", "firn")
         .body(Body::empty())
         .unwrap();
-    assert_eq!(send(&state, logout).await.status(), StatusCode::NO_CONTENT);
+    let response = send(&state, logout).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(set_cookies(&response), ["firn_access=", "firn_refresh="]);
     assert_eq!(
-        send(&state, me(cookie)).await.status(),
+        send(&state, refresh_request(&cookie)).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    // Checking an access token needs no database, so it works until it expires.
+    assert_eq!(
+        send(&state, me_request(&cookie)).await.status(),
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn refresh_gives_a_new_access_token() {
+    let pool = common::test_pool().await;
+    let cookie = common::cookie(&pool).await;
+    let state = common::state(pool, "http://unused", None).await;
+    let refresh_only = cookie.split("; ").nth(1).unwrap().to_owned();
+    assert_eq!(
+        send(&state, me_request(&refresh_only)).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let response = send(&state, refresh_request(&refresh_only)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = header_value(&response, "set-cookie").to_owned();
+    assert!(set_cookie.starts_with("firn_access="));
+    assert!(set_cookie.contains("Max-Age=900; Path=/;"));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert_eq!(json_body(response).await["expires_in"], 900);
+    let access = set_cookie.split(';').next().unwrap();
+    assert_eq!(
+        send(&state, me_request(access)).await.status(),
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn refresh_needs_a_session_and_the_header() {
+    let pool = common::test_pool().await;
+    let cookie = common::cookie(&pool).await;
+    let state = common::state(pool, "http://unused", None).await;
+    let without_header = Request::post("/api/auth/refresh")
+        .header("cookie", &cookie)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        send(&state, without_header).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    for cookie in ["", "firn_refresh=made-up"] {
+        assert_eq!(
+            send(&state, refresh_request(cookie)).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+}
+
+#[tokio::test]
+async fn refuses_access_tokens_of_another_secret() {
+    let pool = common::test_pool().await;
+    let user_id = common::user(&pool).await;
+    let state = common::state(pool, "http://unused", None).await;
+    let forged = firn::authentication::AccessKeys::new("another secret that is long enough")
+        .issue(user_id, uuid::Uuid::new_v4())
+        .unwrap();
+    assert_eq!(
+        send(&state, me_request(&format!("firn_access={forged}")))
+            .await
+            .status(),
         StatusCode::UNAUTHORIZED
     );
 }
@@ -533,10 +620,7 @@ async fn sign_in(state: &AppState, provider: &Provider) -> String {
     let (login_state, nonce, cookie) = start_login(state).await;
     provider.answer_token(provider.claims(&nonce)).await;
     let response = callback(state, &login_state, &cookie).await;
-    set_cookies(&response)
-        .into_iter()
-        .find(|cookie| cookie.starts_with("firn_session=") && cookie.len() > 20)
-        .unwrap()
+    session_cookie(&response)
 }
 
 async fn me_json(state: &AppState, cookie: &str) -> Value {
@@ -600,7 +684,8 @@ async fn a_taken_username_fails_the_sign_in() {
     assert!(
         !set_cookies(&response)
             .iter()
-            .any(|cookie| cookie.starts_with("firn_session="))
+            .any(|cookie| cookie.starts_with("firn_access=")
+                || cookie.starts_with("firn_refresh="))
     );
     // Neither linked to the account with the name, nor created.
     use diesel::prelude::*;
@@ -629,10 +714,7 @@ async fn without_a_username_from_the_provider_no_password_can_be_added() {
     claims.as_object_mut().unwrap().remove("preferred_username");
     provider.answer_token(claims).await;
     let response = callback(&state, &login_state, &cookie).await;
-    let session = set_cookies(&response)
-        .into_iter()
-        .find(|cookie| cookie.starts_with("firn_session=") && cookie.len() > 20)
-        .unwrap();
+    let session = session_cookie(&response);
 
     assert_eq!(me_json(&state, &session).await["username"], Value::Null);
     let request = put_password(&session, json!({"new_password": "a long password"}));
