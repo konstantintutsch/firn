@@ -1191,8 +1191,43 @@ a {
   color: var(--ink-muted);
 }
 
-.sign-in-card .primary-button {
+.sign-in-card .primary-button,
+.sign-in-card .panel-button {
   width: 100%;
+}
+
+.sign-in-form {
+  display: grid;
+  gap: 10px;
+  text-align: start;
+}
+
+.sign-in-form[hidden],
+.sign-in-or[hidden] {
+  display: none;
+}
+
+.sign-in-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.sign-in-card .sign-in-or {
+  margin: 14px 0;
+  font-size: 12px;
+}
+
+/* With a password form above it, single sign-on is the second choice. */
+.sign-in-or:not([hidden]) + .primary-button {
+  background: var(--fill);
+  color: var(--ink);
+}
+
+.sign-in-or:not([hidden]) + .primary-button:hover {
+  background: var(--fill-hover);
 }
 
 /* The document pages scroll instead of sitting on a map. */
@@ -1254,6 +1289,10 @@ a {
   color: var(--ink-muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+.settings-page label[hidden] {
+  display: none;
 }
 
 .settings-page .panel-actions {
@@ -2160,4 +2199,22 @@ a.chart-tooltip-row:focus-visible {
 
 .form-dialog .panel-actions {
   margin-top: 16px;
+}
+
+.settings-page .form-dialog form {
+  margin: 0;
+}
+
+.form-dialog form > p {
+  margin: 0;
+}
+
+/* A username that comes from single sign-on. */
+input[readonly] {
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+input[readonly]:hover {
+  background: var(--fill);
 }

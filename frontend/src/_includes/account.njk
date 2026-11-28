@@ -3,7 +3,18 @@
     <img class="brand-icon" src="/icons/icon.svg" alt="">
     <h1>Firn</h1>
     <p data-i18n>Your Garmin activities on a map, with statistics on training, sleep and health.</p>
-    <a class="primary-button" href="/api/auth/login" data-i18n>Sign in</a>
+    <form id="password-sign-in" class="sign-in-form" hidden>
+      <label><span data-i18n>Username</span>
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <label><span data-i18n>Password</span>
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary-button" type="submit" data-i18n>Sign in</button>
+      <button id="sign-up-toggle" class="panel-button" type="button" hidden data-i18n>Create an account</button>
+    </form>
+    <p id="sign-in-or" class="sign-in-or" hidden data-i18n>or</p>
+    <a id="sign-in-oidc" class="primary-button" href="/api/auth/login" hidden data-i18n>Sign in</a>
     <p id="sign-in-message" role="status"></p>
     <button id="sign-in-retry" class="panel-button" type="button" hidden data-i18n>Try again</button>
   </div>
