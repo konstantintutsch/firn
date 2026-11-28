@@ -54,3 +54,16 @@ pub async fn delete_session(pool: &Pool, token_hash: &[u8]) -> Result<()> {
     .await?;
     Ok(())
 }
+
+/// Ends all sessions of the account except the one with `keep_hash`, after its
+/// password changed.
+pub async fn delete_other_sessions(pool: &Pool, user_id: i64, keep_hash: &[u8]) -> Result<()> {
+    diesel::delete(
+        sessions::table
+            .filter(sessions::user_id.eq(user_id))
+            .filter(sessions::token_hash.ne(keep_hash)),
+    )
+    .execute(&mut pool.get().await?)
+    .await?;
+    Ok(())
+}

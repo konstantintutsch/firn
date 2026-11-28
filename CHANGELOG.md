@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Sign in with a username and a password, stored as an Argon2id hash. Firn works without OpenID Connect, and with it both ways to sign in work side by side. Accounts that sign in through OpenID Connect can add a password in Settings, with the provider's username.
+- `PASSWORD_AUTH` turns passwords off when OpenID Connect is set up, and `PASSWORD_SIGNUP` stops new accounts with a password.
+
 ### Changed
+
+- Open the Garmin key and the password from buttons in Settings, in dialogs.
 
 - Serve the frontend with Caddy instead of nginx.
 - Limit sign-ins in the backend instead of the frontend, still to 20 at once and 10 a minute after that for each client.

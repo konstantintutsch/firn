@@ -90,11 +90,76 @@ function showSignIn(message, { retry = false } = {}) {
   const retryButton = document.querySelector("#sign-in-retry");
   retryButton.hidden = !retry;
   retryButton.onclick = () => location.reload();
+  if (!retry) setUpSignIn();
   screen.hidden = false;
   // Keeps the keyboard and screen readers out of the page behind it.
   for (const element of document.body.children) {
     if (element !== screen && element.tagName !== "SCRIPT") element.inert = true;
   }
+}
+
+/** The ways to sign in that this Firn has turned on, from the API. */
+export async function authMethods() {
+  const response = await fetch("/api/auth/methods");
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+/** Shows the ways to sign in on the sign-in screen, and wires the password form. */
+async function setUpSignIn() {
+  const form = document.querySelector("#password-sign-in");
+  const oidc = document.querySelector("#sign-in-oidc");
+  const message = document.querySelector("#sign-in-message");
+  let methods;
+  try {
+    methods = await authMethods();
+  } catch {
+    // The provider's button still works if only the methods could not be loaded.
+    methods = { oidc: true, password: false, signup: false };
+  }
+  const both = methods.oidc && methods.password;
+  form.hidden = !methods.password;
+  oidc.hidden = !methods.oidc;
+  document.querySelector("#sign-in-or").hidden = !both;
+  if (both) oidc.textContent = t("Sign in with single sign-on");
+  if (!methods.password) return;
+
+  const submit = form.querySelector("button[type=submit]");
+  const toggle = document.querySelector("#sign-up-toggle");
+  const password = form.elements.password;
+  let signingUp = false;
+  toggle.hidden = !methods.signup;
+  toggle.addEventListener("click", () => {
+    signingUp = !signingUp;
+    submit.textContent = t(signingUp ? "Create account" : "Sign in");
+    toggle.textContent = t(signingUp ? "I already have an account" : "Create an account");
+    password.autocomplete = signingUp ? "new-password" : "current-password";
+    if (signingUp) password.minLength = 8;
+    else password.removeAttribute("minlength");
+    message.textContent = signingUp ? t("Choose a password with at least 8 characters.") : "";
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const response = await send(signingUp ? "/api/auth/password/signup" : "/api/auth/password/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: form.elements.username.value, password: password.value }),
+      });
+      if (response.ok) {
+        location.reload();
+        return;
+      }
+      const fallback = signingUp ? t("Could not create the account.") : t("Signing in did not work. Try again.");
+      message.textContent = await errorMessage(response, fallback);
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      submit.disabled = false;
+    }
+  });
 }
 
 let account = null;
@@ -134,7 +199,7 @@ export function hasGarminKey() {
 /** Shows the account and whether it has a Garmin key on the settings page, with an optional `message`. */
 function showSettings(message = "") {
   document.querySelector("#settings-account").textContent =
-    account?.name || account?.email || t("Signed in");
+    account?.username || account?.name || account?.email || t("Signed in");
   document.querySelector("#key-status").textContent = hasGarminKey()
     ? t("A Garmin key is saved.")
     : t("No Garmin key is saved yet. Add one to sync your data.");
@@ -142,58 +207,24 @@ function showSettings(message = "") {
   document.querySelector("#settings-message").textContent = message;
 }
 
+/** Wires a dialog to its open and cancel buttons. Opening it clears its message. */
+function setUpDialog(name) {
+  const dialog = document.querySelector(`#${name}-dialog`);
+  const message = document.querySelector(`#${name}-message`);
+  const open = (text = "") => {
+    message.textContent = text;
+    dialog.showModal();
+  };
+  document.querySelector(`#${name}-open`).addEventListener("click", () => open());
+  document.querySelector(`#${name}-cancel`).addEventListener("click", () => dialog.close());
+  return { dialog, message, open };
+}
+
 /** Wires the settings page. Other pages send people here with `?key=missing` to add a key before syncing. */
 export function setUpSettings() {
   setUpThemePicker();
-  const form = document.querySelector("#key-form");
-  const input = form.elements.api_key;
-  const message = document.querySelector("#settings-message");
-
-  const keyMissing = new URLSearchParams(location.search).get("key") === "missing";
-  showSettings(keyMissing ? t("Add your Garmin key first.") : "");
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const submit = form.querySelector("button[type=submit]");
-    submit.disabled = true;
-    message.textContent = t("Checking the key with Garmin…");
-    try {
-      const response = await send("/api/me/garmin-key", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: input.value }),
-      });
-      if (response.ok) {
-        account.has_garmin_key = true;
-        input.value = "";
-        showSettings(t("Saved. Select Sync to save your data."));
-      } else {
-        message.textContent = await errorMessage(response, t("Could not save the key."));
-      }
-    } catch {
-      message.textContent = t("Could not reach the API. Is it running?");
-    } finally {
-      submit.disabled = false;
-    }
-  });
-
-  document.querySelector("#key-remove").addEventListener("click", async () => {
-    if (!confirm(t("Remove the Garmin key? Your saved data stays, but you cannot sync until you add a key again."))) {
-      return;
-    }
-    try {
-      const response = await send("/api/me/garmin-key", { method: "DELETE" });
-      if (response.ok) {
-        account.has_garmin_key = false;
-        showSettings(t("Removed. Your saved data stays."));
-      } else {
-        message.textContent = await errorMessage(response, t("Could not remove the key."));
-      }
-    } catch {
-      message.textContent = t("Could not reach the API. Is it running?");
-    }
-  });
-
+  showSettings();
+  setUpKey();
   const accountMessage = document.querySelector("#account-message");
   document.querySelector("#sign-out").addEventListener("click", async () => {
     try {
@@ -227,7 +258,202 @@ export function setUpSettings() {
     location.href = "/";
   });
 
+  setUpPassword();
   showLastSync();
+}
+
+/** Wires the dialog that saves and removes the Garmin key. */
+function setUpKey() {
+  const { dialog, message, open } = setUpDialog("key");
+  const form = document.querySelector("#key-form");
+  const input = form.elements.api_key;
+
+  if (new URLSearchParams(location.search).get("key") === "missing") open(t("Add your Garmin key first."));
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    message.textContent = t("Checking the key with Garmin…");
+    try {
+      const response = await send("/api/me/garmin-key", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ api_key: input.value }),
+      });
+      if (response.ok) {
+        account.has_garmin_key = true;
+        input.value = "";
+        dialog.close();
+        showSettings(t("Saved. Select Sync to save your data."));
+      } else {
+        message.textContent = await errorMessage(response, t("Could not save the key."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.querySelector("#key-remove").addEventListener("click", async () => {
+    if (!confirm(t("Remove the Garmin key? Your saved data stays, but you cannot sync until you add a key again."))) {
+      return;
+    }
+    try {
+      const response = await send("/api/me/garmin-key", { method: "DELETE" });
+      if (response.ok) {
+        account.has_garmin_key = false;
+        dialog.close();
+        showSettings(t("Removed. Your saved data stays."));
+      } else {
+        message.textContent = await errorMessage(response, t("Could not remove the key."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    }
+  });
+}
+
+/** Wires the username and password dialogs, if passwords are turned on. */
+async function setUpPassword() {
+  try {
+    if (!(await authMethods()).password) return;
+  } catch {
+    return;
+  }
+  const showPassword = setUpPasswordDialog();
+  setUpUsernameDialog(showPassword);
+}
+
+/**
+ * Wires the dialog that sets and changes the username. The username of an
+ * account that signs in through single sign-on comes from the provider, which
+ * links the account by it, so the button stays hidden for those.
+ */
+function setUpUsernameDialog(onChange) {
+  const { dialog, message } = setUpDialog("username");
+  const form = document.querySelector("#username-form");
+  const { username, current_password: current } = form.elements;
+
+  const show = () => {
+    username.value = account.username ?? "";
+    current.closest("label").hidden = !account.has_password;
+    current.required = account.has_password;
+  };
+  show();
+  dialog.addEventListener("close", () => {
+    current.value = "";
+    show();
+  });
+  document.querySelector("#username-open").hidden = !account.can_change_username;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      const response = await send("/api/me/username", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: username.value,
+          current_password: account.has_password ? current.value : null,
+        }),
+      });
+      if (response.ok) {
+        account.username = username.value.trim().toLowerCase();
+        dialog.close();
+        onChange();
+        showSettings(t("Username saved."));
+      } else {
+        message.textContent = await errorMessage(response, t("Could not save the username."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+/** Wires the dialog that sets, changes and removes the password. Returns what fills it in again. */
+function setUpPasswordDialog() {
+  const { dialog, message } = setUpDialog("password");
+  const form = document.querySelector("#password-form");
+  const { current_password: current, new_password: next } = form.elements;
+  const submit = form.querySelector("button[type=submit]");
+  const remove = document.querySelector("#password-remove");
+
+  /** Fills the dialog in for the account as it is now. A password needs a username first. */
+  const show = () => {
+    const status = document.querySelector("#password-status");
+    if (!account.username) {
+      status.textContent = account.can_change_username
+        ? t("Choose a username first.")
+        : t("Your single sign-on provider gave no username, so you cannot add a password.");
+    } else if (account.has_password) {
+      status.textContent = t("You can sign in as {username} with your password.", { username: account.username });
+    } else {
+      status.textContent = t("Add a password to sign in as {username}, too.", { username: account.username });
+    }
+    current.closest("label").hidden = !account.has_password;
+    current.required = account.has_password;
+    next.disabled = !account.username;
+    submit.disabled = !account.username;
+    remove.hidden = !(account.has_password && account.has_oidc);
+  };
+  show();
+  dialog.addEventListener("close", () => {
+    current.value = "";
+    next.value = "";
+    show();
+  });
+  document.querySelector("#password-open").hidden = false;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const response = await send("/api/me/password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: account.has_password ? current.value : null,
+          new_password: next.value,
+        }),
+      });
+      if (response.ok) {
+        account.has_password = true;
+        dialog.close();
+        showSettings(t("Password saved. Other sessions of this account are signed out."));
+      } else {
+        message.textContent = await errorMessage(response, t("Could not save the password."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  remove.addEventListener("click", async () => {
+    if (!confirm(t("Remove the password? You can still sign in with single sign-on."))) return;
+    try {
+      const response = await send("/api/me/password", { method: "DELETE" });
+      if (response.ok) {
+        account.has_password = false;
+        dialog.close();
+        showSettings(t("Password removed. Sign in with single sign-on."));
+      } else {
+        message.textContent = await errorMessage(response, t("Could not remove the password."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    }
+  });
+
+  return show;
 }
 
 /** When the last sync ended, on the settings page. */

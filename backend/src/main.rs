@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use firn::authentication::{Auth, OidcSettings};
+use firn::authentication::{Auth, OidcSettings, PasswordSettings};
 use firn::endpoints;
 use firn::files::FileStore;
 use firn::garmin::DEFAULT_BASE_URL;
@@ -26,6 +26,7 @@ struct Cli {
     #[arg(long, env = "BIND_ADDRESS", default_value = "0.0.0.0:3000")]
     bind: SocketAddr,
     /// The address people open the app at, where the provider sends them back to.
+    /// Cookies are only marked secure if it starts with `https://`.
     #[arg(long, env = "PUBLIC_URL", default_value = "http://localhost:8080")]
     public_url: String,
     /// The OpenID Connect issuer, like `https://auth.example.com/application/o/firn/`.
@@ -36,6 +37,13 @@ struct Cli {
     /// A PEM file with certificates to trust for the provider, like a local test CA.
     #[arg(long, env = "OIDC_CA_CERT")]
     oidc_ca_cert: Option<PathBuf>,
+    /// Lets accounts sign in with a username and a password. Can only be turned
+    /// off with OpenID Connect, since nobody could sign in otherwise.
+    #[arg(long, env = "PASSWORD_AUTH", default_value_t = true, action = clap::ArgAction::Set)]
+    password_auth: bool,
+    /// Lets anyone who reaches Firn create an account with a password.
+    #[arg(long, env = "PASSWORD_SIGNUP", default_value_t = true, action = clap::ArgAction::Set)]
+    password_signup: bool,
     /// Where the Garmin Personal API is. Only changed to try Firn with made-up data.
     #[arg(long, env = "GARMIN_BASE_URL", default_value = DEFAULT_BASE_URL)]
     garmin_base_url: String,
@@ -104,13 +112,20 @@ async fn main() -> Result<()> {
             issuer,
             client_id,
             client_secret: secret_env("OIDC_CLIENT_SECRET"),
-            public_url: cli.public_url,
             extra_roots,
         }),
-        _ => {
-            tracing::warn!("OIDC_ISSUER or OIDC_CLIENT_ID is not set, so nobody can sign in");
-            None
-        }
+        _ => None,
+    };
+    anyhow::ensure!(
+        cli.password_auth || oidc.is_some(),
+        "PASSWORD_AUTH=false needs OIDC_ISSUER and OIDC_CLIENT_ID, or nobody can sign in"
+    );
+    if oidc.is_none() {
+        tracing::info!("OIDC_ISSUER or OIDC_CLIENT_ID is not set, so only passwords sign in");
+    }
+    let password = PasswordSettings {
+        enabled: cli.password_auth,
+        signup: cli.password_signup,
     };
     let state = AppState::new(
         pool,
@@ -121,7 +136,7 @@ async fn main() -> Result<()> {
             retry_delay: Duration::from_secs(2),
             health_history_days: cli.health_history_days,
         },
-        Auth::new(oidc, secret_box),
+        Auth::new(cli.public_url, oidc, password, secret_box),
     );
 
     if cli.sync_interval_hours > 0 {

@@ -27,7 +27,8 @@ Are you interested in why I build this project, what motivates me to run it and 
   demand.
 - **Your data stays yours**: export everything as one ZIP, and import FIT, GPX,
   TCX or Apple Health files.
-- **Accounts** through OpenID Connect. Each person sees only their own data.
+- **Accounts** with a password, through OpenID Connect, or both. Each person
+  sees only their own data.
 - English and German, metric and imperial units, light and dark themes, phone
   layouts and an installable app that opens offline.
 
@@ -76,19 +77,24 @@ Are you interested in why I build this project, what motivates me to run it and 
 
 ## Getting started
 
-Needs a server with Docker, a reverse proxy that serves HTTPS, and an OpenID
-Connect provider like Authentik, Keycloak, Authelia or Google.
+Needs a server with Docker and a reverse proxy that serves HTTPS. An OpenID
+Connect provider like Authentik, Keycloak, Authelia or Google is optional:
+without one, people sign in with a username and a password.
 
-1. Create an OpenID Connect client at your provider, with the redirect URI
-   `https://firn.example.com/api/auth/callback`, for the address you serve Firn at.
+1. Optional: create an OpenID Connect client at your provider, with the
+   redirect URI `https://firn.example.com/api/auth/callback`, for the address
+   you serve Firn at.
 2. Copy `examples/docker-compose.yaml` and `examples/.env.example` to the server
    as `docker-compose.yaml` and `.env`. Fill in `.env`: `FIRN_IMAGES`,
-   `POSTGRES_PASSWORD`, `APP_SECRET`, `PUBLIC_URL` and the `OIDC_` variables.
+   `POSTGRES_PASSWORD`, `APP_SECRET`, `PUBLIC_URL` and, with a provider, the
+   `OIDC_` variables.
 3. Run `docker compose up -d`. Point the reverse proxy at `127.0.0.1:8080`.
    Cookies are only marked secure if `PUBLIC_URL` starts with `https://`.
    The proxy must send the `X-Forwarded-For` header, which Caddy and Traefik
    do on their own. Without it, all clients share one limit on sign-ins.
-4. Open `PUBLIC_URL` and sign in.
+4. Open `PUBLIC_URL` and sign in, or create an account with a password. Once
+   everyone has an account, set `PASSWORD_SIGNUP=false` so that nobody else can
+   create one.
 5. Create a Personal API key on
    [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken)
    and add it under **Settings**.
@@ -114,6 +120,8 @@ Set these in `.env`.
 | `PUBLIC_URL` | `http://localhost:8080` | The address people open Firn at. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | | The OpenID Connect client. Leave the secret empty for a public client. |
 | `OIDC_CA_CERT` | | A PEM file with certificates to trust for the provider. |
+| `PASSWORD_AUTH` | `true` | Lets people sign in with a username and a password. Can only be `false` with OpenID Connect. |
+| `PASSWORD_SIGNUP` | `true` | Lets anyone who reaches Firn create an account with a password. |
 | `SYNC_INTERVAL_HOURS` | `0` | Syncs every account with a key every this many hours. `0` turns it off. |
 | `DATA_DIR` | `/data` | Where original files and photos are kept. |
 | `HEALTH_HISTORY_DAYS` | `365` | How far back health data goes at least. |
@@ -150,6 +158,12 @@ Apple Health export.
   `.env` private.
 - Original files and photos are in `DATA_DIR`, everything else in Postgres.
 - Sessions last 30 days. Only a hash of each session token is stored.
+- Passwords are only stored as Argon2id hashes. Changing a password signs out
+  the account's other sessions. Accounts that sign in through OpenID Connect
+  can add a password under **Settings → Password**. Their username is the
+  provider's `preferred_username` and cannot be changed while OpenID Connect is
+  set up. Other accounts change it under **Settings → Username**, with their
+  password.
 - All data requires a session, and each account sees only its own data.
 - **Settings → Delete account** deletes all of an account's data in Firn. Data
   on Garmin Connect stays.
@@ -160,14 +174,13 @@ Apple Health export.
 
 ## Development
 
-Requires Docker, [just](https://just.systems) and an OpenID Connect provider.
-`just` lists all commands.
+Requires Docker and [just](https://just.systems). `just` lists all commands.
 
-1. Create an OpenID Connect client at your provider, with the redirect URI
-   `http://localhost:8080/api/auth/callback`.
-2. Copy `.env.example` to `.env`. Fill in `APP_SECRET`, `OIDC_ISSUER`,
-   `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
-3. Run `just up` and open <http://localhost:8080>.
+1. Copy `.env.example` to `.env`. Fill in `APP_SECRET`.
+2. Optional: create an OpenID Connect client at your provider, with the
+   redirect URI `http://localhost:8080/api/auth/callback`, and fill in
+   `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
+3. Run `just up`, open <http://localhost:8080> and create an account.
 
 To serve it at another address, set `PUBLIC_URL` to it and `WEB_BIND` to
 `0.0.0.0`, and register `${PUBLIC_URL}/api/auth/callback` at the provider.

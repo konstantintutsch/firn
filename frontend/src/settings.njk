@@ -11,22 +11,67 @@
       <section class="card">
         <h2 data-i18n>Settings</h2>
         <p id="settings-account" class="muted"></p>
-        <form id="key-form">
-          <label><span data-i18n>Garmin Personal API key</span>
-            <input name="api_key" type="password" autocomplete="off" required>
-          </label>
-          <p class="muted">
-            <span data-i18n>Create one on</span>
-            <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noreferrer">Garmin Connect</a>.
-            <span data-i18n>Firn stores it encrypted and never shows it again.</span>
-          </p>
-          <p id="key-status" class="muted"></p>
-          <div class="panel-actions">
-            <button class="primary-button" type="submit" data-i18n>Save key</button>
-            <button id="key-remove" class="panel-button" type="button" hidden data-i18n>Remove key</button>
-          </div>
-        </form>
+        <p id="key-status" class="muted"></p>
+        <div class="panel-actions">
+          <button id="key-open" class="panel-button" type="button" data-i18n>Garmin key</button>
+          <button id="username-open" class="panel-button" type="button" hidden data-i18n>Username</button>
+          <button id="password-open" class="panel-button" type="button" hidden data-i18n>Password</button>
+        </div>
         <p id="settings-message" role="status"></p>
+        <dialog id="key-dialog" class="form-dialog" aria-labelledby="key-title">
+          <form id="key-form">
+            <h3 id="key-title" data-i18n>Garmin Personal API key</h3>
+            <label><span data-i18n>API key</span>
+              <input name="api_key" type="password" autocomplete="off" required>
+            </label>
+            <p class="muted">
+              <span data-i18n>Create one on</span>
+              <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noreferrer">Garmin Connect</a>.
+              <span data-i18n>Firn stores it encrypted and never shows it again.</span>
+            </p>
+            <p id="key-message" role="status"></p>
+            <div class="panel-actions">
+              <button class="primary-button" type="submit" data-i18n>Save key</button>
+              <button id="key-remove" class="panel-button danger-button" type="button" hidden data-i18n>Remove key</button>
+              <button id="key-cancel" class="panel-button" type="button" data-i18n>Cancel</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="username-dialog" class="form-dialog" aria-labelledby="username-title">
+          <form id="username-form">
+            <h3 id="username-title" data-i18n>Username</h3>
+            <p class="muted" data-i18n>You sign in with your username and password.</p>
+            <label><span data-i18n>Username</span>
+              <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+            </label>
+            <label><span data-i18n>Current password</span>
+              <input name="current_password" type="password" autocomplete="current-password">
+            </label>
+            <p id="username-message" role="status"></p>
+            <div class="panel-actions">
+              <button class="primary-button" type="submit" data-i18n>Save username</button>
+              <button id="username-cancel" class="panel-button" type="button" data-i18n>Cancel</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="password-dialog" class="form-dialog" aria-labelledby="password-title">
+          <form id="password-form">
+            <h3 id="password-title" data-i18n>Password</h3>
+            <p id="password-status" class="muted"></p>
+            <label><span data-i18n>Current password</span>
+              <input name="current_password" type="password" autocomplete="current-password">
+            </label>
+            <label><span data-i18n>New password</span>
+              <input name="new_password" type="password" autocomplete="new-password" minlength="8" required>
+            </label>
+            <p id="password-message" role="status"></p>
+            <div class="panel-actions">
+              <button class="primary-button" type="submit" data-i18n>Save password</button>
+              <button id="password-remove" class="panel-button danger-button" type="button" hidden data-i18n>Remove password</button>
+              <button id="password-cancel" class="panel-button" type="button" data-i18n>Cancel</button>
+            </div>
+          </form>
+        </dialog>
       </section>
       <section class="card">
         <h2 data-i18n>Your data</h2>
