@@ -3,8 +3,8 @@
 use std::sync::LazyLock;
 
 use argon2::Argon2;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use rand::RngCore;
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 
 use crate::database;
 use crate::endpoints::ApiError;
@@ -42,11 +42,8 @@ static UNKNOWN_USER_HASH: LazyLock<String> =
 
 /// An Argon2id hash with a random salt, in the PHC string format.
 fn hash(password: &str) -> anyhow::Result<String> {
-    let mut salt = [0; 16];
-    rand::rng().fill_bytes(&mut salt);
-    let salt = SaltString::encode_b64(&salt).map_err(|error| anyhow::anyhow!("{error}"))?;
     Ok(Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map_err(|error| anyhow::anyhow!("could not hash the password: {error}"))?
         .to_string())
 }
