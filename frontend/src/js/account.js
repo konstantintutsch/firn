@@ -1,5 +1,7 @@
 /** The signed-in account, the settings page and the theme, shared by all pages. */
 
+// First, so that every request to the API renews the access token.
+import "/js/session.js";
 import { language, plural, t, typeName } from "/js/i18n.js";
 import { distanceUnit, toDistance } from "/js/units.js";
 
