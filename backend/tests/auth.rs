@@ -614,3 +614,27 @@ async fn a_taken_username_fails_the_sign_in() {
         .unwrap();
     assert_eq!(linked, 0);
 }
+
+#[tokio::test]
+async fn without_a_username_from_the_provider_no_password_can_be_added() {
+    let provider = provider().await;
+    Mock::given(method("GET"))
+        .and(path("/userinfo"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"sub": "person-1"})))
+        .mount(&provider.server)
+        .await;
+    let state = app(&provider, "http://unused").await;
+    let (login_state, nonce, cookie) = start_login(&state).await;
+    let mut claims = provider.claims(&nonce);
+    claims.as_object_mut().unwrap().remove("preferred_username");
+    provider.answer_token(claims).await;
+    let response = callback(&state, &login_state, &cookie).await;
+    let session = set_cookies(&response)
+        .into_iter()
+        .find(|cookie| cookie.starts_with("firn_session=") && cookie.len() > 20)
+        .unwrap();
+
+    assert_eq!(me_json(&state, &session).await["username"], Value::Null);
+    let request = put_password(&session, json!({"new_password": "a long password"}));
+    assert_eq!(send(&state, request).await.status(), StatusCode::CONFLICT);
+}

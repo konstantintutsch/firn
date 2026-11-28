@@ -132,7 +132,7 @@ pub(super) async fn set_username(
         (status = 400, description = "The password is not allowed, or the account has no username yet", body = ErrorBody),
         (status = 401, description = "Not signed in", body = ErrorBody),
         (status = 403, description = "The current password is wrong, passwords are turned off, or the header is missing", body = ErrorBody),
-        (status = 409, description = "The provider gave no username that is free", body = ErrorBody),
+        (status = 409, description = "The provider gave no username", body = ErrorBody),
         (status = 429, description = "Too many requests from this client", body = ErrorBody),
     )
 )]

@@ -222,7 +222,7 @@ pub(crate) async fn change_password(
     require_enabled(state)?;
     if user.username.is_none() {
         return Err(if username_locked(state, user) {
-            ApiError::Conflict("the OpenID Connect provider gave no username that is free")
+            ApiError::Conflict("the OpenID Connect provider gave no username")
         } else {
             ApiError::BadRequest("choose a username first")
         });
