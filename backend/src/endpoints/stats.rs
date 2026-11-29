@@ -28,7 +28,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
 )]
 pub(super) async fn stats(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(filter): Query<FilterQuery>,
 ) -> Result<Json<Stats>, ApiError> {
     let filter = filter.into_filter(&state.pool, user.id).await?;

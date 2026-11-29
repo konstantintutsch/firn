@@ -1,5 +1,5 @@
 //! `/api/auth`: signing in through the OpenID Connect provider or with a
-//! password and maybe a code, and out.
+//! password and maybe a code, getting a new access token, and signing out.
 
 use axum::Json;
 use axum::extract::{Query, State};
@@ -11,11 +11,13 @@ use utoipa_axum::routes;
 
 use super::{ApiError, require_header};
 use crate::authentication::{
-    self, CODE_TIMEOUT, LOGIN_COOKIE, PasswordLogin, SESSION_COOKIE, SESSION_DAYS, TOTP_COOKIE,
-    cookie, redirect,
+    self, ACCESS_SECONDS, CODE_TIMEOUT, LOGIN_COOKIE, NewSession, PasswordLogin, REFRESH_COOKIE,
+    TOTP_COOKIE, cookie, redirect,
 };
 use crate::database;
-use crate::models::{AuthMethods, CallbackQuery, ErrorBody, PasswordCredentials, TotpCode};
+use crate::models::{
+    AccessToken, AuthMethods, CallbackQuery, ErrorBody, PasswordCredentials, TotpCode,
+};
 use crate::secret;
 use crate::state::AppState;
 
@@ -29,6 +31,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
             .routes(routes!(password_login))
             .routes(routes!(password_code))
             .routes(routes!(password_signup))
+            .routes(routes!(refresh))
             .routes(routes!(logout)),
     )
 }
@@ -58,7 +61,7 @@ pub(super) async fn methods(State(state): State<AppState>) -> Json<AuthMethods> 
     path = "/api/auth/password/login",
     request_body = PasswordCredentials,
     responses(
-        (status = 204, description = "Signed in. The session is in a cookie"),
+        (status = 204, description = "Signed in. The access and refresh tokens are in cookies"),
         (status = 202, description = "The password is right, and the account also needs a code. The sign-in is in a cookie for 5 minutes"),
         (status = 401, description = "Wrong username or password", body = ErrorBody),
         (status = 403, description = "Passwords are turned off, or the header is missing", body = ErrorBody),
@@ -72,7 +75,7 @@ pub(super) async fn password_login(
 ) -> Result<Response, ApiError> {
     require_header(&headers)?;
     match authentication::password_login(&state, &body.username, &body.password).await? {
-        PasswordLogin::Session(token) => Ok(signed_in(&state, &token)),
+        PasswordLogin::Session(session) => Ok(signed_in(&state, &session)),
         PasswordLogin::CodeRequired(token) => {
             let mut response = StatusCode::ACCEPTED.into_response();
             response.headers_mut().insert(
@@ -99,7 +102,7 @@ pub(super) async fn password_login(
     path = "/api/auth/password/code",
     request_body = TotpCode,
     responses(
-        (status = 204, description = "Signed in. The session is in a cookie"),
+        (status = 204, description = "Signed in. The access and refresh tokens are in cookies"),
         (status = 401, description = "The code is wrong, or the sign-in expired", body = ErrorBody),
         (status = 403, description = "Passwords are turned off, or the header is missing", body = ErrorBody),
         (status = 429, description = "Too many requests from this client", body = ErrorBody),
@@ -136,7 +139,7 @@ pub(super) async fn password_code(
     path = "/api/auth/password/signup",
     request_body = PasswordCredentials,
     responses(
-        (status = 204, description = "Created and signed in. The session is in a cookie"),
+        (status = 204, description = "Created and signed in. The access and refresh tokens are in cookies"),
         (status = 400, description = "The username or password is not allowed", body = ErrorBody),
         (status = 403, description = "Creating accounts is turned off, or the header is missing", body = ErrorBody),
         (status = 409, description = "The username is taken", body = ErrorBody),
@@ -149,18 +152,15 @@ pub(super) async fn password_signup(
     Json(body): Json<PasswordCredentials>,
 ) -> Result<Response, ApiError> {
     require_header(&headers)?;
-    let token = authentication::password_signup(&state, &body.username, &body.password).await?;
-    Ok(signed_in(&state, &token))
+    let session = authentication::password_signup(&state, &body.username, &body.password).await?;
+    Ok(signed_in(&state, &session))
 }
 
-fn signed_in(state: &AppState, token: &str) -> Response {
+fn signed_in(state: &AppState, session: &NewSession) -> Response {
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response.headers_mut().insert(
-        SET_COOKIE,
-        state
-            .auth
-            .cookie(SESSION_COOKIE, token, SESSION_DAYS * 24 * 3600, "/"),
-    );
+    for cookie in state.auth.session_cookies(session) {
+        response.headers_mut().append(SET_COOKIE, cookie);
+    }
     response
 }
 
@@ -192,11 +192,10 @@ pub(super) async fn callback(
 ) -> Response {
     let clear_login = state.auth.cookie(LOGIN_COOKIE, "", 0, "/api/auth");
     match authentication::finish_login(&state, &headers, query).await {
-        Ok(token) => {
-            let session = state
-                .auth
-                .cookie(SESSION_COOKIE, &token, SESSION_DAYS * 24 * 3600, "/");
-            redirect("/", vec![clear_login, session])
+        Ok(session) => {
+            let mut cookies = state.auth.session_cookies(&session);
+            cookies.push(clear_login);
+            redirect("/", cookies)
         }
         Err(error) => {
             tracing::warn!("sign-in failed: {error:#}");
@@ -205,7 +204,40 @@ pub(super) async fn callback(
     }
 }
 
-/// Ends the session.
+/// Gives a new access token for the session of the refresh token, which
+/// stays the same. Access tokens are valid for 15 minutes.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    post,
+    path = "/api/auth/refresh",
+    responses(
+        (status = 200, description = "The new access token is in a cookie", body = AccessToken),
+        (status = 401, description = "No session, or it has ended or expired", body = ErrorBody),
+        (status = 403, description = "The X-Requested-With header is missing", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn refresh(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    require_header(&headers)?;
+    let token = cookie(&headers, REFRESH_COOKIE).ok_or(ApiError::Unauthorized)?;
+    let access = authentication::refresh_session(&state, token)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    let mut response = Json(AccessToken {
+        expires_in: ACCESS_SECONDS,
+    })
+    .into_response();
+    response
+        .headers_mut()
+        .insert(SET_COOKIE, state.auth.access_cookie(&access));
+    Ok(response)
+}
+
+/// Ends the session. Its access token keeps working until it expires.
 #[utoipa::path(
     post,
     path = "/api/auth/logout",
@@ -219,12 +251,12 @@ pub(super) async fn logout(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     require_header(&headers)?;
-    if let Some(token) = cookie(&headers, SESSION_COOKIE) {
+    if let Some(token) = cookie(&headers, REFRESH_COOKIE) {
         database::delete_session(&state.pool, &secret::sha256(token)).await?;
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .insert(SET_COOKIE, state.auth.cookie(SESSION_COOKIE, "", 0, "/"));
+    for cookie in state.auth.clear_session_cookies() {
+        response.headers_mut().append(SET_COOKIE, cookie);
+    }
     Ok(response)
 }

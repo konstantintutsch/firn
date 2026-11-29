@@ -53,7 +53,7 @@ fn number(summary: &Value, key: &str) -> Option<f64> {
 )]
 pub(super) async fn activity_statistics(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(filter): Query<FilterQuery>,
 ) -> Result<Json<ActivityStatistics>, ApiError> {
     let filter = Filter {
@@ -108,7 +108,7 @@ pub(super) async fn activity_statistics(
 )]
 pub(super) async fn health_statistics(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(range): Query<RangeQuery>,
 ) -> Result<Json<HealthStatistics>, ApiError> {
     check_range(range.from, range.to)?;

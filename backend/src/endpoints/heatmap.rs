@@ -31,7 +31,7 @@ const MAX_ZOOM: u8 = 22;
 )]
 pub(super) async fn heatmap(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(query): Query<HeatmapQuery>,
     Query(filter): Query<FilterQuery>,
 ) -> Result<Json<Heatmap>, ApiError> {

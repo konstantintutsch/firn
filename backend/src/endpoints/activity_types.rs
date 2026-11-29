@@ -27,7 +27,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
 )]
 pub(super) async fn activity_types(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(query): Query<ActivityTypeQuery>,
 ) -> Result<Json<ActivityTypeList>, ApiError> {
     let types = database::activity_types(&state.pool, user.id, query.without_gps).await?;

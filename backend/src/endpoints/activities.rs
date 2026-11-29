@@ -52,7 +52,7 @@ const MAX_SEARCH_LIMIT: i64 = 100;
 )]
 pub(super) async fn activities(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Query(search): Query<SearchQuery>,
     Query(filter): Query<FilterQuery>,
 ) -> Result<Json<ActivityList>, ApiError> {
@@ -144,7 +144,7 @@ fn heart_rate_zones(document: &Value, activity_type: &str) -> Option<Vec<f64>> {
 )]
 pub(super) async fn activity(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ActivityDetail>, ApiError> {
     let (activity, summary) = database::activity_with_summary(&state.pool, user.id, id)
@@ -226,11 +226,12 @@ pub(super) async fn activity(
 )]
 pub(super) async fn resync_activity(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     require_header(&headers)?;
+    let user = user.load(&state).await?;
     let Some(sealed) = &user.garmin_api_key else {
         return Err(ApiError::Conflict(
             "No Garmin API key is saved. Add one in the settings",

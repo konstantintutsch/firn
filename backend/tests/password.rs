@@ -55,12 +55,38 @@ fn login(username: &str, password: &str) -> Request<Body> {
     )
 }
 
-/// The `Cookie` header for the session that a response starts.
+/// The `Cookie` header with the access and refresh tokens that a response
+/// sets, besides the end of a sign-in that waited for a code.
 fn session_cookie(response: &Response<Body>) -> String {
-    let set_cookie = response.headers()["set-cookie"].to_str().unwrap();
-    assert!(set_cookie.contains("HttpOnly"));
-    assert!(set_cookie.contains("Secure"));
-    set_cookie.split(';').next().unwrap().to_owned()
+    let cookies: Vec<&str> = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .filter(|cookie| !cookie.starts_with("firn_totp="))
+        .collect();
+    assert_eq!(cookies.len(), 2);
+    assert!(cookies[0].starts_with("firn_access=") && cookies[0].contains("Path=/;"));
+    assert!(cookies[1].starts_with("firn_refresh=") && cookies[1].contains("Path=/api/auth;"));
+    for cookie in &cookies {
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("Secure"));
+    }
+    cookies
+        .iter()
+        .map(|cookie| cookie.split(';').next().unwrap())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Asks for a new access token with the refresh token in `cookie`.
+async fn refresh(state: &AppState, cookie: &str) -> StatusCode {
+    let request = Request::post("/api/auth/refresh")
+        .header("cookie", cookie)
+        .header("x-requested-with", "firn")
+        .body(Body::empty())
+        .unwrap();
+    send(state, request).await.status()
 }
 
 async fn me(state: &AppState, cookie: &str) -> Response<Body> {
@@ -282,8 +308,8 @@ async fn changing_the_password_needs_the_current_one_and_ends_other_sessions() {
         json!({"current_password": "a long password", "new_password": "a new password"}),
     );
     assert_eq!(send(&state, right).await.status(), StatusCode::NO_CONTENT);
-    assert_eq!(me(&state, &cookie).await.status(), StatusCode::OK);
-    assert_eq!(me(&state, &other).await.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(refresh(&state, &cookie).await, StatusCode::OK);
+    assert_eq!(refresh(&state, &other).await, StatusCode::UNAUTHORIZED);
 
     let old = send(&state, login("alice", "a long password")).await;
     assert_eq!(old.status(), StatusCode::UNAUTHORIZED);
@@ -512,6 +538,12 @@ async fn two_factor_sign_in_asks_for_the_code_in_a_second_step() {
     let spaced = format!("{} {}", &next[..3], &next[3..]);
     let response = send(&state, send_code(Some(&waiting), &spaced)).await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let cleared = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .any(|value| value.to_str().unwrap().starts_with("firn_totp=;"));
+    assert!(cleared);
     assert_eq!(
         me(&state, &session_cookie(&response)).await.status(),
         StatusCode::OK

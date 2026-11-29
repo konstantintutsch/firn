@@ -25,7 +25,7 @@ use crate::track;
 )]
 pub(super) async fn activity_file(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path(id): Path<Uuid>,
     Query(query): Query<FileQuery>,
 ) -> Result<Response, ApiError> {
@@ -95,7 +95,7 @@ pub(super) async fn activity_file(
 )]
 pub(super) async fn activity_image(
     State(state): State<AppState>,
-    CurrentUser(user): CurrentUser,
+    user: CurrentUser,
     Path((id, image_id)): Path<(Uuid, String)>,
 ) -> Result<Response, ApiError> {
     let content_type = database::image_type(&state.pool, user.id, id, &image_id)

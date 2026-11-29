@@ -15,7 +15,7 @@ use crate::state::AppState;
 
 use super::oidc::{Auth, MAX_PENDING_LOGINS};
 use super::password::{check_current_password, require_enabled};
-use super::session::start_session;
+use super::session::{NewSession, start_session};
 
 /// Holds the sign-in that waits for a code, after the password was right.
 pub const TOTP_COOKIE: &str = "firn_totp";
@@ -159,13 +159,13 @@ pub(super) fn begin_code_login(auth: &Auth, user_id: i64) -> Result<String, ApiE
 }
 
 /// Finishes a sign-in from [`begin_code_login`] with the code from the
-/// authenticator app, and returns the token of the new session. Each code
+/// authenticator app, and starts a session. Each code
 /// only signs in once, and after a few wrong codes the password is needed again.
 pub(crate) async fn code_login(
     state: &AppState,
     token: Option<&str>,
     code: &str,
-) -> Result<String, ApiError> {
+) -> Result<NewSession, ApiError> {
     require_enabled(state)?;
     let token = token.ok_or(ApiError::LoginExpired)?;
     // Counts the attempt before checking it, so that requests at once cannot

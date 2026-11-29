@@ -9,6 +9,7 @@ mod login;
 mod oidc;
 mod password;
 mod session;
+mod token;
 mod totp;
 
 pub use limit::limited;
@@ -19,7 +20,8 @@ pub(crate) use password::{
     PasswordLogin, change_password, change_username, password_login, password_signup,
     username_locked,
 };
-pub use session::{CurrentUser, SESSION_COOKIE};
-pub(crate) use session::{SESSION_DAYS, cookie, redirect};
+pub use session::{ACCESS_COOKIE, CurrentUser, REFRESH_COOKIE};
+pub(crate) use session::{NewSession, cookie, redirect, refresh_session};
+pub use token::{ACCESS_SECONDS, AccessKeys};
 pub use totp::TOTP_COOKIE;
 pub(crate) use totp::{CODE_TIMEOUT, code_login, disable_totp, enable_totp, totp_setup};

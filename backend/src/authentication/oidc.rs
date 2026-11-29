@@ -10,6 +10,7 @@ use tokio::sync::OnceCell;
 use crate::secret::SecretBox;
 
 use super::password::PasswordSettings;
+use super::token::AccessKeys;
 use super::totp::PendingCode;
 
 /// How long a person has to sign in at the provider.
@@ -53,6 +54,7 @@ pub struct Auth {
     /// Sign-ins with a right password that wait for a code, by their token.
     pub(super) pending_codes: Mutex<HashMap<String, PendingCode>>,
     pub secret_box: SecretBox,
+    pub(crate) access_keys: AccessKeys,
 }
 
 impl Auth {
@@ -61,6 +63,7 @@ impl Auth {
         oidc: Option<OidcSettings>,
         password: PasswordSettings,
         secret_box: SecretBox,
+        access_keys: AccessKeys,
     ) -> Self {
         let roots = oidc
             .as_ref()
@@ -81,6 +84,7 @@ impl Auth {
             pending: Mutex::default(),
             pending_codes: Mutex::default(),
             secret_box,
+            access_keys,
         }
     }
 

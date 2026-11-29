@@ -83,6 +83,7 @@ diesel::table! {
         user_id -> Int8,
         created_at -> Timestamptz,
         expires_at -> Timestamptz,
+        id -> Uuid,
     }
 }
 
