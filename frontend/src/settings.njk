@@ -11,7 +11,7 @@
       <section class="card">
         <h2 data-i18n>Settings</h2>
         <p id="settings-account" class="muted"></p>
-        <p id="key-status" class="muted"></p>
+        <p id="key-missing" class="muted danger-text" hidden data-i18n>No Garmin key is saved yet. Add one to sync your data.</p>
         <div class="panel-actions">
           <button id="key-open" class="panel-button" type="button" data-i18n>Garmin key</button>
           <button id="username-open" class="panel-button" type="button" hidden data-i18n>Username</button>
@@ -22,6 +22,7 @@
         <dialog id="key-dialog" class="form-dialog" aria-labelledby="key-title">
           <form id="key-form">
             <h3 id="key-title" data-i18n>Garmin Personal API key</h3>
+            <p id="key-saved" class="muted" hidden data-i18n>A Garmin key is saved.</p>
             <label><span data-i18n>API key</span>
               <input name="api_key" type="password" autocomplete="off" required>
             </label>

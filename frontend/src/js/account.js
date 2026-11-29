@@ -250,9 +250,8 @@ export function hasGarminKey() {
 function showSettings(message = "") {
   document.querySelector("#settings-account").textContent =
     account?.username || account?.name || account?.email || t("Signed in");
-  document.querySelector("#key-status").textContent = hasGarminKey()
-    ? t("A Garmin key is saved.")
-    : t("No Garmin key is saved yet. Add one to sync your data.");
+  document.querySelector("#key-missing").hidden = hasGarminKey();
+  document.querySelector("#key-saved").hidden = !hasGarminKey();
   document.querySelector("#key-remove").hidden = !hasGarminKey();
   document.querySelector("#settings-message").textContent = message;
 }
