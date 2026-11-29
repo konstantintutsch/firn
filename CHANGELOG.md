@@ -15,6 +15,7 @@
 - Serve the frontend with Caddy instead of nginx.
 - Limit sign-ins in the backend instead of the frontend, still to 20 at once and 10 a minute after that for each client.
 - Authorize requests with access tokens that are valid for 15 minutes and need no database, signed with `APP_SECRET`. A refresh token, which the browser only sends to `/api/auth`, gets a new one at `POST /api/auth/refresh`. Signing out or changing the password ends sessions, but their access tokens work until they expire. Everyone has to sign in again once.
+- Give accounts random IDs (UUIDs) instead of numbers. `GET /api/me` returns the ID as a string.
 
 ## 0.2.1 - 2026-11-10
 
