@@ -2208,3 +2208,27 @@ a.chart-tooltip-row:focus-visible {
 .form-dialog form > p {
   margin: 0;
 }
+
+.totp-new {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.totp-new[hidden] {
+  display: none;
+}
+
+/* Dark modules on light ground in both themes, which scanners expect. */
+.totp-qr {
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.totp-secret {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

@@ -1,4 +1,5 @@
-//! Encrypts Garmin API keys at rest and makes the random tokens of sessions.
+//! Encrypts Garmin API keys and TOTP secrets at rest and makes the random
+//! tokens of sessions.
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
@@ -31,12 +32,7 @@ impl SecretBox {
 
     /// Returns a random nonce followed by the ciphertext.
     pub fn seal(&self, plaintext: &str) -> Result<Vec<u8>> {
-        let mut nonce = [0; NONCE_BYTES];
-        rand::rng().fill_bytes(&mut nonce);
-        let ciphertext = self
-            .cipher
-            .encrypt(Nonce::from_slice(&nonce), plaintext.as_bytes())
-            .map_err(|_| anyhow::anyhow!("could not encrypt"))?;
+        let Sealed { ciphertext, nonce } = self.encrypt(plaintext.as_bytes())?;
         Ok([nonce.as_slice(), &ciphertext].concat())
     }
 
@@ -45,12 +41,37 @@ impl SecretBox {
             bail!("sealed value is too short");
         }
         let (nonce, ciphertext) = sealed.split_at(NONCE_BYTES);
-        let plaintext = self
-            .cipher
-            .decrypt(Nonce::from_slice(nonce), ciphertext)
-            .map_err(|_| anyhow::anyhow!("could not decrypt. Did APP_SECRET change?"))?;
-        Ok(String::from_utf8(plaintext)?)
+        Ok(String::from_utf8(self.decrypt(ciphertext, nonce)?)?)
     }
+
+    /// Encrypts with a random nonce, which is kept apart from the ciphertext.
+    pub fn encrypt(&self, plaintext: &[u8]) -> Result<Sealed> {
+        let mut nonce = [0; NONCE_BYTES];
+        rand::rng().fill_bytes(&mut nonce);
+        let ciphertext = self
+            .cipher
+            .encrypt(Nonce::from_slice(&nonce), plaintext)
+            .map_err(|_| anyhow::anyhow!("could not encrypt"))?;
+        Ok(Sealed {
+            ciphertext,
+            nonce: nonce.to_vec(),
+        })
+    }
+
+    pub fn decrypt(&self, ciphertext: &[u8], nonce: &[u8]) -> Result<Vec<u8>> {
+        if nonce.len() != NONCE_BYTES {
+            bail!("the nonce has {} bytes, not {NONCE_BYTES}", nonce.len());
+        }
+        self.cipher
+            .decrypt(Nonce::from_slice(nonce), ciphertext)
+            .map_err(|_| anyhow::anyhow!("could not decrypt. Did APP_SECRET change?"))
+    }
+}
+
+/// A ciphertext with the nonce it was encrypted with.
+pub struct Sealed {
+    pub ciphertext: Vec<u8>,
+    pub nonce: Vec<u8>,
 }
 
 /// 256 random bits, safe to put in a cookie or URL.
@@ -92,6 +113,24 @@ mod tests {
         let sealed = SecretBox::new(SECRET).unwrap().seal("garmin-key").unwrap();
         let other = SecretBox::new("another secret that is long enough").unwrap();
         assert!(other.open(&sealed).is_err());
+    }
+
+    #[test]
+    fn decrypts_with_the_nonce_apart() {
+        let secret_box = SecretBox::new(SECRET).unwrap();
+        let sealed = secret_box.encrypt(b"totp-secret").unwrap();
+        assert_eq!(sealed.nonce.len(), NONCE_BYTES);
+        assert_ne!(sealed.ciphertext, b"totp-secret");
+        let plaintext = secret_box
+            .decrypt(&sealed.ciphertext, &sealed.nonce)
+            .unwrap();
+        assert_eq!(plaintext, b"totp-secret");
+        let other_nonce = secret_box.encrypt(b"totp-secret").unwrap().nonce;
+        assert!(
+            secret_box
+                .decrypt(&sealed.ciphertext, &other_nonce)
+                .is_err()
+        );
     }
 
     #[test]

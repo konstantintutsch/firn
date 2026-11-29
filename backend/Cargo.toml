@@ -36,6 +36,7 @@ sha2 = "0.10"
 rand = "0.9"
 utoipa-axum = "0.3.0"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+totp-rs = { version = "6", default-features = false, features = ["std", "qr"] }
 
 [dev-dependencies]
 http-body-util = "0.1"

@@ -34,3 +34,11 @@ pub struct AccessToken {
     /// Seconds until it expires.
     pub expires_in: i64,
 }
+
+/// The second step of signing in with a password, for accounts with
+/// two-factor authentication.
+#[derive(Deserialize, ToSchema)]
+pub struct TotpCode {
+    /// The code that the authenticator app shows now.
+    pub code: String,
+}

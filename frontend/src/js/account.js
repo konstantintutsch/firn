@@ -129,6 +129,7 @@ async function setUpSignIn() {
   const submit = form.querySelector("button[type=submit]");
   const toggle = document.querySelector("#sign-up-toggle");
   const password = form.elements.password;
+  const codeForm = document.querySelector("#code-sign-in");
   let signingUp = false;
   toggle.hidden = !methods.signup;
   toggle.addEventListener("click", () => {
@@ -141,6 +142,20 @@ async function setUpSignIn() {
     message.textContent = signingUp ? t("Choose a password with at least 8 characters.") : "";
   });
 
+  /** Shows either the username and password, or only the code after a right password. */
+  const showStep = (step, text = "") => {
+    const code = step === "code";
+    form.hidden = code;
+    codeForm.hidden = !code;
+    oidc.hidden = code || !methods.oidc;
+    document.querySelector("#sign-in-or").hidden = code || !both;
+    codeForm.elements.code.value = "";
+    message.textContent = text;
+    if (code) codeForm.elements.code.focus();
+    else password.value = "";
+  };
+  document.querySelector("#code-back").addEventListener("click", () => showStep("password"));
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     submit.disabled = true;
@@ -150,6 +165,11 @@ async function setUpSignIn() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: form.elements.username.value, password: password.value }),
       });
+      // The password was right, and the account also needs a code.
+      if (response.status === 202) {
+        showStep("code");
+        return;
+      }
       if (response.ok) {
         location.reload();
         return;
@@ -160,6 +180,34 @@ async function setUpSignIn() {
       message.textContent = t("Could not reach the API. Is it running?");
     } finally {
       submit.disabled = false;
+    }
+  });
+
+  codeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const codeSubmit = codeForm.querySelector("button[type=submit]");
+    codeSubmit.disabled = true;
+    try {
+      const response = await send("/api/auth/password/code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: codeForm.elements.code.value }),
+      });
+      if (response.ok) {
+        location.reload();
+        return;
+      }
+      const error = await errorMessage(response, t("Signing in did not work. Try again."));
+      // After too many wrong codes or too long, the password is needed again.
+      if (error === t("the sign-in expired. Enter your password again")) showStep("password", error);
+      else {
+        codeForm.elements.code.value = "";
+        message.textContent = error;
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      codeSubmit.disabled = false;
     }
   });
 }
@@ -324,7 +372,8 @@ async function setUpPassword() {
   } catch {
     return;
   }
-  const showPassword = setUpPasswordDialog();
+  const showTotp = setUpTotpDialog();
+  const showPassword = setUpPasswordDialog(showTotp);
   setUpUsernameDialog(showPassword);
 }
 
@@ -379,8 +428,11 @@ function setUpUsernameDialog(onChange) {
   });
 }
 
-/** Wires the dialog that sets, changes and removes the password. Returns what fills it in again. */
-function setUpPasswordDialog() {
+/**
+ * Wires the dialog that sets, changes and removes the password, and calls
+ * `onChange` after either. Returns what fills it in again.
+ */
+function setUpPasswordDialog(onChange) {
   const { dialog, message } = setUpDialog("password");
   const form = document.querySelector("#password-form");
   const { current_password: current, new_password: next } = form.elements;
@@ -428,6 +480,7 @@ function setUpPasswordDialog() {
       if (response.ok) {
         account.has_password = true;
         dialog.close();
+        onChange();
         showSettings(t("Password saved. Other sessions of this account are signed out."));
       } else {
         message.textContent = await errorMessage(response, t("Could not save the password."));
@@ -445,13 +498,108 @@ function setUpPasswordDialog() {
       const response = await send("/api/me/password", { method: "DELETE" });
       if (response.ok) {
         account.has_password = false;
+        // The code only ever goes with the password.
+        account.has_totp = false;
         dialog.close();
+        onChange();
         showSettings(t("Password removed. Sign in with single sign-on."));
       } else {
         message.textContent = await errorMessage(response, t("Could not remove the password."));
       }
     } catch {
       message.textContent = t("Could not reach the API. Is it running?");
+    }
+  });
+
+  return show;
+}
+
+/**
+ * Wires the dialog that turns two-factor authentication with an authenticator
+ * app on and off. It only guards the password, so the button stays hidden
+ * without one. Returns what fills it in again.
+ */
+function setUpTotpDialog() {
+  const { dialog, message } = setUpDialog("totp");
+  const form = document.querySelector("#totp-form");
+  const { code, current_password: current } = form.elements;
+  const submit = form.querySelector("button[type=submit]");
+  const button = document.querySelector("#totp-open");
+  const qr = document.querySelector("#totp-qr");
+  const secretText = document.querySelector("#totp-secret");
+  /** Whether the server made a new secret, which it keeps until a code from it is confirmed. */
+  let ready = false;
+
+  const show = () => {
+    button.hidden = !account.has_password;
+    document.querySelector("#totp-status").textContent = account.has_totp
+      ? t("Signing in with your password also needs a code from your authenticator app.")
+      : t("Scan the QR code with an authenticator app, then enter the code it shows.");
+    document.querySelector("#totp-new").hidden = account.has_totp;
+    code.required = !account.has_totp;
+    submit.textContent = t(account.has_totp ? "Turn off" : "Turn on");
+    submit.className = account.has_totp ? "panel-button danger-button" : "primary-button";
+    submit.disabled = !account.has_totp && !ready;
+  };
+  show();
+  dialog.addEventListener("close", () => {
+    code.value = "";
+    current.value = "";
+    ready = false;
+    qr.removeAttribute("src");
+    secretText.textContent = "";
+    show();
+  });
+
+  button.addEventListener("click", async () => {
+    if (account.has_totp) return;
+    try {
+      const response = await send("/api/me/totp/setup", { method: "POST" });
+      if (!response.ok) {
+        message.textContent = await errorMessage(response, t("Could not set up two-factor authentication."));
+        return;
+      }
+      const setup = await response.json();
+      ready = true;
+      qr.src = `data:image/png;base64,${setup.qr_png}`;
+      // In groups of four, which are easier to type.
+      secretText.textContent = setup.secret.match(/.{1,4}/g).join(" ");
+      submit.disabled = false;
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    }
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const turningOff = account.has_totp;
+    if (turningOff && !confirm(t("Turn off two-factor authentication? Your password alone signs in again."))) return;
+    submit.disabled = true;
+    try {
+      const response = await send("/api/me/totp", {
+        method: turningOff ? "DELETE" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          turningOff
+            ? { current_password: current.value }
+            : { code: code.value, current_password: current.value },
+        ),
+      });
+      if (response.ok) {
+        account.has_totp = !turningOff;
+        dialog.close();
+        showSettings(
+          turningOff
+            ? t("Two-factor authentication is off.")
+            : t("Two-factor authentication is on. Signing in with your password also needs a code now."),
+        );
+      } else {
+        message.textContent = await errorMessage(response, t("Could not save two-factor authentication."));
+      }
+    } catch {
+      message.textContent = t("Could not reach the API. Is it running?");
+    } finally {
+      submit.disabled = false;
     }
   });
 

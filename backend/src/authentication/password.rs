@@ -14,6 +14,7 @@ use crate::models::User;
 use crate::state::AppState;
 
 use super::session::{NewSession, start_session};
+use super::totp::{begin_code_login, needs_code};
 
 /// Shorter passwords are too easy to guess.
 pub const MIN_PASSWORD_CHARS: usize = 8;
@@ -114,7 +115,7 @@ pub(crate) fn check_new_password(password: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn require_enabled(state: &AppState) -> Result<(), ApiError> {
+pub(super) fn require_enabled(state: &AppState) -> Result<(), ApiError> {
     if state.auth.password.enabled {
         Ok(())
     } else {
@@ -130,12 +131,21 @@ pub(crate) fn username_locked(state: &AppState, user: &User) -> bool {
     user.oidc_subject.is_some() && state.auth.has_oidc()
 }
 
-/// Starts a session of the account.
+/// What a right password leads to.
+pub(crate) enum PasswordLogin {
+    /// A new session of the account.
+    Session(NewSession),
+    /// The account also needs a code from its authenticator app. The token
+    /// finishes the sign-in with [`super::code_login`].
+    CodeRequired(String),
+}
+
+/// Starts a session of the account, unless it also needs a code.
 pub(crate) async fn password_login(
     state: &AppState,
     username: &str,
     password: &str,
-) -> Result<NewSession, ApiError> {
+) -> Result<PasswordLogin, ApiError> {
     require_enabled(state)?;
     // Names that could not have been saved still cost a hash, like unknown ones.
     let user = match normalize_username(username) {
@@ -149,8 +159,14 @@ pub(crate) async fn password_login(
         return Err(ApiError::WrongPassword);
     }
     let user = user.expect("only saved accounts have a hash");
+    if needs_code(&user) {
+        return Ok(PasswordLogin::CodeRequired(begin_code_login(
+            &state.auth,
+            user.id,
+        )?));
+    }
     tracing::info!(user_id = user.id, "signed in with a password");
-    Ok(start_session(state, user.id).await?)
+    Ok(PasswordLogin::Session(start_session(state, user.id).await?))
 }
 
 /// Creates an account and starts its first session.
@@ -174,7 +190,7 @@ pub(crate) async fn password_signup(
 }
 
 /// Checks the current password, if the account has one.
-async fn check_current_password(
+pub(super) async fn check_current_password(
     user: &User,
     current_password: Option<&str>,
 ) -> Result<(), ApiError> {

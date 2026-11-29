@@ -121,6 +121,10 @@ diesel::table! {
         last_sync -> Nullable<Jsonb>,
         username -> Nullable<Text>,
         password_hash -> Nullable<Text>,
+        totp_secret_ciphertext -> Nullable<Bytea>,
+        totp_secret_nonce -> Nullable<Bytea>,
+        totp -> Bool,
+        totp_last_step -> Nullable<Int8>,
     }
 }
 

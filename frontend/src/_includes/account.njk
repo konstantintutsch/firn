@@ -13,6 +13,14 @@
       <button class="primary-button" type="submit" data-i18n>Sign in</button>
       <button id="sign-up-toggle" class="panel-button" type="button" hidden data-i18n>Create an account</button>
     </form>
+    <form id="code-sign-in" class="sign-in-form" hidden>
+      <p data-i18n>Enter the code from your authenticator app.</p>
+      <label><span data-i18n>Code</span>
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="8" required>
+      </label>
+      <button class="primary-button" type="submit" data-i18n>Sign in</button>
+      <button id="code-back" class="panel-button" type="button" data-i18n>Back</button>
+    </form>
     <p id="sign-in-or" class="sign-in-or" hidden data-i18n>or</p>
     <a id="sign-in-oidc" class="primary-button" href="/api/auth/login" hidden data-i18n>Sign in</a>
     <p id="sign-in-message" role="status"></p>
