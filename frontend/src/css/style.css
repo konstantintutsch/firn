@@ -2216,6 +2216,10 @@ a.chart-tooltip-row:focus-visible {
   margin-bottom: 12px;
 }
 
+.totp-new[hidden] {
+  display: none;
+}
+
 /* Dark modules on light ground in both themes, which scanners expect. */
 .totp-qr {
   padding: 8px;
