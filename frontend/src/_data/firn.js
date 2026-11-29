@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
 
-const { version, repository } = JSON.parse(readFileSync("package.json", "utf8"));
+const { version, homepage, repository } = JSON.parse(readFileSync("package.json", "utf8"));
 
-export default { version, repository };
+export default { version, homepage, repository };

@@ -1307,6 +1307,15 @@ a {
   margin-top: 14px;
 }
 
+/* Keep each subheading close to its own picker, away from the one above. */
+.card .theme-picker + h3 {
+  margin-top: 20px;
+}
+
+h3 + .theme-picker {
+  margin-top: 8px;
+}
+
 .settings-page .card > .muted {
   margin: 8px 0 0;
 }
@@ -1357,7 +1366,8 @@ a {
   font-weight: 500;
 }
 
-.danger-button {
+.danger-button,
+.settings-page .danger-text {
   color: #dc2626;
 }
 
