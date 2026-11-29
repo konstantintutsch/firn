@@ -9,6 +9,10 @@ pub enum ApiError {
     Unauthorized,
     /// The username is unknown or the password is wrong, without telling which.
     WrongPassword,
+    /// The sign-in that waits for a code is unknown, expired or had too many wrong codes.
+    LoginExpired,
+    /// The code from the authenticator app is wrong or was used before.
+    WrongCode,
     NotFound(&'static str),
     Forbidden(&'static str),
     Conflict(&'static str),
@@ -27,6 +31,11 @@ impl IntoResponse for ApiError {
                 StatusCode::UNAUTHORIZED,
                 "wrong username or password".to_owned(),
             ),
+            ApiError::LoginExpired => (
+                StatusCode::UNAUTHORIZED,
+                "the sign-in expired. Enter your password again".to_owned(),
+            ),
+            ApiError::WrongCode => (StatusCode::UNAUTHORIZED, "the code is wrong".to_owned()),
             ApiError::Forbidden(message) => (StatusCode::FORBIDDEN, message.to_owned()),
             ApiError::NotFound(message) => (StatusCode::NOT_FOUND, message.to_owned()),
             ApiError::BadGateway(message) => (StatusCode::BAD_GATEWAY, message),

@@ -392,3 +392,271 @@ async fn the_first_account_claims_activities_from_before_accounts() {
     assert_eq!(owned(first.id).await, 1);
     assert_eq!(owned(second.id).await, 0);
 }
+
+/// Asks for a new TOTP secret for the signed-in account, and returns an app that has it.
+async fn totp_setup(state: &AppState, cookie: &str) -> totp_rs::Totp {
+    let request = Request::post("/api/me/totp/setup")
+        .header("cookie", cookie)
+        .header("x-requested-with", "firn")
+        .body(Body::empty())
+        .unwrap();
+    let response = send(state, request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert!(body["url"].as_str().unwrap().starts_with("otpauth://totp/"));
+    assert!(!body["qr_png"].as_str().unwrap().is_empty());
+    let secret = totp_rs::Secret::try_from_base32(body["secret"].as_str().unwrap()).unwrap();
+    totp_rs::Builder::new().with_secret(secret).build().unwrap()
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+fn code_at(app: &totp_rs::Totp, time: u64) -> String {
+    app.generate(time).to_string()
+}
+
+/// A code that the app does not show around `time`.
+fn wrong_code(app: &totp_rs::Totp, time: u64) -> String {
+    let near = [time - 30, time, time + 30].map(|time| code_at(app, time));
+    (0..)
+        .map(|n| format!("{:06}", n * 7919 % 1_000_000))
+        .find(|code| !near.contains(code))
+        .unwrap()
+}
+
+fn put_totp(cookie: &str, code: &str, password: &str) -> Request<Body> {
+    put(
+        "/api/me/totp",
+        cookie,
+        json!({"code": code, "current_password": password}),
+    )
+}
+
+fn delete_totp(cookie: &str, password: &str) -> Request<Body> {
+    Request::delete("/api/me/totp")
+        .header("cookie", cookie)
+        .header("x-requested-with", "firn")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"current_password": password}).to_string(),
+        ))
+        .unwrap()
+}
+
+/// Turns on two-factor authentication with the code at `time`.
+async fn enable_totp(state: &AppState, cookie: &str, time: u64) -> totp_rs::Totp {
+    let app = totp_setup(state, cookie).await;
+    let request = put_totp(cookie, &code_at(&app, time), "a long password");
+    assert_eq!(send(state, request).await.status(), StatusCode::NO_CONTENT);
+    app
+}
+
+/// The `Cookie` header for the sign-in that waits for a code.
+fn code_cookie(response: &Response<Body>) -> String {
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let set_cookie = response.headers()["set-cookie"].to_str().unwrap();
+    assert!(set_cookie.starts_with("firn_totp="));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("Path=/api/auth"));
+    set_cookie.split(';').next().unwrap().to_owned()
+}
+
+fn send_code(cookie: Option<&str>, code: &str) -> Request<Body> {
+    let mut request = Request::post("/api/auth/password/code")
+        .header("x-requested-with", "firn")
+        .header("content-type", "application/json");
+    if let Some(cookie) = cookie {
+        request = request.header("cookie", cookie);
+    }
+    request
+        .body(Body::from(json!({"code": code}).to_string()))
+        .unwrap()
+}
+
+async fn signed_up_alice(state: &AppState) -> String {
+    session_cookie(&send(state, signup("alice", "a long password")).await)
+}
+
+#[tokio::test]
+async fn two_factor_sign_in_asks_for_the_code_in_a_second_step() {
+    let state = app().await;
+    let cookie = signed_up_alice(&state).await;
+    let time = now();
+    let app = enable_totp(&state, &cookie, time).await;
+    assert_eq!(json_body(me(&state, &cookie).await).await["has_totp"], true);
+
+    let response = send(&state, login("alice", "a long password")).await;
+    let waiting = code_cookie(&response);
+    // Waiting for the code is not a session.
+    assert_eq!(
+        me(&state, &waiting).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    // A wrong password still says nothing about the code.
+    let wrong_password = send(&state, login("alice", "a wrong password")).await;
+    assert_eq!(wrong_password.status(), StatusCode::UNAUTHORIZED);
+
+    let wrong = send(&state, send_code(Some(&waiting), &wrong_code(&app, time))).await;
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(json_body(wrong).await["error"], "the code is wrong");
+    // The code that turned it on was used already.
+    let used = send(&state, send_code(Some(&waiting), &code_at(&app, time))).await;
+    assert_eq!(used.status(), StatusCode::UNAUTHORIZED);
+
+    let next = code_at(&app, time + 30);
+    let spaced = format!("{} {}", &next[..3], &next[3..]);
+    let response = send(&state, send_code(Some(&waiting), &spaced)).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        me(&state, &session_cookie(&response)).await.status(),
+        StatusCode::OK
+    );
+    // The sign-in is finished, and the code is used.
+    let again = send(&state, send_code(Some(&waiting), &next)).await;
+    assert_eq!(
+        json_body(again).await["error"],
+        "the sign-in expired. Enter your password again"
+    );
+    let other = code_cookie(&send(&state, login("alice", "a long password")).await);
+    let reused = send(&state, send_code(Some(&other), &next)).await;
+    assert_eq!(json_body(reused).await["error"], "the code is wrong");
+}
+
+#[tokio::test]
+async fn too_many_wrong_codes_need_the_password_again() {
+    let state = app().await;
+    let cookie = signed_up_alice(&state).await;
+    let time = now();
+    let app = enable_totp(&state, &cookie, time).await;
+    let waiting = code_cookie(&send(&state, login("alice", "a long password")).await);
+    for _ in 0..5 {
+        let response = send(&state, send_code(Some(&waiting), &wrong_code(&app, time))).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let right = send(&state, send_code(Some(&waiting), &code_at(&app, time + 30))).await;
+    assert_eq!(right.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        json_body(right).await["error"],
+        "the sign-in expired. Enter your password again"
+    );
+    let without = send(&state, send_code(None, &code_at(&app, time + 30))).await;
+    assert_eq!(without.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn keeps_the_secret_encrypted_and_needs_no_code_until_one_confirms_it() {
+    let state = app().await;
+    let cookie = signed_up_alice(&state).await;
+    let alice = async || {
+        database::user_by_username(state.pool(), "alice")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let without_setup = put_totp(&cookie, "123456", "a long password");
+    assert_eq!(
+        send(&state, without_setup).await.status(),
+        StatusCode::CONFLICT
+    );
+
+    let first = totp_setup(&state, &cookie).await;
+    let app = totp_setup(&state, &cookie).await;
+    let user = alice().await;
+    assert!(!user.totp);
+    let pending = user.totp_secret_ciphertext.unwrap();
+    let nonce = user.totp_secret_nonce.unwrap();
+    // An unconfirmed secret does not need a code to sign in.
+    let response = send(&state, login("alice", "a long password")).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(nonce.len(), 12);
+    let plaintext = app.secret().as_bytes();
+    assert!(
+        !pending
+            .windows(plaintext.len())
+            .any(|window| window == plaintext)
+    );
+    let opened = common::secret_box().decrypt(&pending, &nonce).unwrap();
+    assert_eq!(opened, plaintext);
+
+    // The second setup replaced the first.
+    let time = now();
+    let stale = code_at(&first, time);
+    if ![time - 30, time, time + 30]
+        .map(|time| code_at(&app, time))
+        .contains(&stale)
+    {
+        let request = put_totp(&cookie, &stale, "a long password");
+        assert_eq!(
+            send(&state, request).await.status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let wrong_password = put_totp(&cookie, &code_at(&app, time), "a wrong password");
+    assert_eq!(
+        send(&state, wrong_password).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    let request = put_totp(&cookie, &code_at(&app, time), "a long password");
+    assert_eq!(send(&state, request).await.status(), StatusCode::NO_CONTENT);
+    let user = alice().await;
+    assert!(user.totp);
+    assert_eq!(user.totp_secret_ciphertext.unwrap(), pending);
+    assert_eq!(user.totp_secret_nonce.unwrap(), nonce);
+
+    // A confirmed secret stays until two-factor authentication is turned off.
+    let request = Request::post("/api/me/totp/setup")
+        .header("cookie", &cookie)
+        .header("x-requested-with", "firn")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&state, request).await.status(), StatusCode::CONFLICT);
+    assert_eq!(alice().await.totp_secret_ciphertext.unwrap(), pending);
+}
+
+#[tokio::test]
+async fn turning_off_two_factor_authentication_needs_the_password() {
+    let state = app().await;
+    let cookie = signed_up_alice(&state).await;
+    enable_totp(&state, &cookie, now()).await;
+
+    let wrong = delete_totp(&cookie, "a wrong password");
+    assert_eq!(send(&state, wrong).await.status(), StatusCode::FORBIDDEN);
+    let right = delete_totp(&cookie, "a long password");
+    assert_eq!(send(&state, right).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        json_body(me(&state, &cookie).await).await["has_totp"],
+        false
+    );
+    let response = send(&state, login("alice", "a long password")).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn two_factor_authentication_needs_and_goes_with_the_password() {
+    let state = app().await;
+    let oidc = common::cookie(state.pool()).await;
+    let request = Request::post("/api/me/totp/setup")
+        .header("cookie", &oidc)
+        .header("x-requested-with", "firn")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&state, request).await.status(), StatusCode::CONFLICT);
+
+    send(&state, put_username(&oidc, json!({"username": "tester"}))).await;
+    let request = put_password(&oidc, json!({"new_password": "a long password"}));
+    send(&state, request).await;
+    enable_totp(&state, &oidc, now()).await;
+
+    let remove = Request::delete("/api/me/password")
+        .header("cookie", &oidc)
+        .header("x-requested-with", "firn")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&state, remove).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(json_body(me(&state, &oidc).await).await["has_totp"], false);
+}

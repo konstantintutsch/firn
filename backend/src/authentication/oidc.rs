@@ -10,6 +10,7 @@ use tokio::sync::OnceCell;
 use crate::secret::SecretBox;
 
 use super::password::PasswordSettings;
+use super::totp::PendingCode;
 
 /// How long a person has to sign in at the provider.
 pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(600);
@@ -49,6 +50,8 @@ pub struct Auth {
     pub(super) http: Client,
     pub(super) discovery: OnceCell<Discovery>,
     pub(super) pending: Mutex<HashMap<String, PendingLogin>>,
+    /// Sign-ins with a right password that wait for a code, by their token.
+    pub(super) pending_codes: Mutex<HashMap<String, PendingCode>>,
     pub secret_box: SecretBox,
 }
 
@@ -76,6 +79,7 @@ impl Auth {
             http,
             discovery: OnceCell::new(),
             pending: Mutex::default(),
+            pending_codes: Mutex::default(),
             secret_box,
         }
     }

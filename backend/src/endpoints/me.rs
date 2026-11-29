@@ -1,4 +1,5 @@
-//! `/api/me`: the signed-in account, its password and its Garmin key.
+//! `/api/me`: the signed-in account, its password, its two-factor
+//! authentication and its Garmin key.
 
 use axum::Json;
 use axum::extract::State;
@@ -12,7 +13,9 @@ use super::{ApiError, require_header};
 use crate::authentication::{self, CurrentUser, SESSION_COOKIE, cookie};
 use crate::database;
 use crate::garmin::{GarminClient, GarminError};
-use crate::models::{ErrorBody, GarminKey, Me, SetPassword, SetUsername};
+use crate::models::{
+    DisableTotp, EnableTotp, ErrorBody, GarminKey, Me, SetPassword, SetUsername, TotpSetup,
+};
 use crate::secret;
 use crate::state::AppState;
 
@@ -24,7 +27,9 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
         .merge(authentication::limited(
             OpenApiRouter::new()
                 .routes(routes!(set_username))
-                .routes(routes!(set_password, delete_password)),
+                .routes(routes!(set_password, delete_password))
+                .routes(routes!(totp_setup))
+                .routes(routes!(enable_totp, disable_totp)),
         ))
 }
 
@@ -81,6 +86,7 @@ pub(super) async fn me(State(state): State<AppState>, CurrentUser(user): Current
         has_garmin_key: user.garmin_api_key.is_some(),
         has_password: user.password_hash.is_some(),
         has_oidc: user.oidc_subject.is_some(),
+        has_totp: user.totp,
     })
 }
 
@@ -155,8 +161,9 @@ pub(super) async fn set_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Removes the account's username and password. Only for accounts that can
-/// also sign in through OpenID Connect.
+/// Removes the account's password and its two-factor authentication, and
+/// keeps the username. Only for accounts that can also sign in through OpenID
+/// Connect.
 ///
 /// Requires the `X-Requested-With` header.
 #[utoipa::path(
@@ -181,6 +188,85 @@ pub(super) async fn delete_password(
         ));
     }
     database::remove_password(&state.pool, user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Makes a new TOTP secret for an authenticator app, with a QR code, in place
+/// of one that was never confirmed. Signing in only needs codes from it once
+/// `PUT /api/me/totp` confirms one.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    post,
+    path = "/api/me/totp/setup",
+    responses(
+        (status = 200, body = TotpSetup),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "Passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 409, description = "The account has no password, or two-factor authentication is on already", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn totp_setup(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+) -> Result<Json<TotpSetup>, ApiError> {
+    require_header(&headers)?;
+    Ok(Json(authentication::totp_setup(&state, &user).await?))
+}
+
+/// Turns on two-factor authentication with the secret from
+/// `POST /api/me/totp/setup`, once a code from it is right. From then on,
+/// signing in with the password also needs a code.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    put,
+    path = "/api/me/totp",
+    request_body = EnableTotp,
+    responses(
+        (status = 204, description = "Turned on"),
+        (status = 400, description = "The code is wrong", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "The current password is wrong, passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 409, description = "The account has no password or no new secret, two-factor authentication is on already, or another setup replaced the secret", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn enable_totp(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+    Json(body): Json<EnableTotp>,
+) -> Result<StatusCode, ApiError> {
+    require_header(&headers)?;
+    authentication::enable_totp(&state, &user, &body.code, &body.current_password).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Turns off two-factor authentication, so that the password alone signs in.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    delete,
+    path = "/api/me/totp",
+    request_body = DisableTotp,
+    responses(
+        (status = 204, description = "Turned off"),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+        (status = 403, description = "The current password is wrong, passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn disable_totp(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+    Json(body): Json<DisableTotp>,
+) -> Result<StatusCode, ApiError> {
+    require_header(&headers)?;
+    authentication::disable_totp(&state, &user, &body.current_password).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

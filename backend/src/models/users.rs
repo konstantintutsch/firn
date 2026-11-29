@@ -16,6 +16,12 @@ pub struct User {
     pub username: Option<String>,
     /// An Argon2id hash. Set if the account signs in with a password.
     pub password_hash: Option<String>,
+    /// The TOTP secret, encrypted.
+    pub totp_secret_ciphertext: Option<Vec<u8>>,
+    pub totp_secret_nonce: Option<Vec<u8>>,
+    /// Whether signing in with the password also needs a code. False while the
+    /// secret is only being added to an app.
+    pub totp: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -33,6 +39,8 @@ pub struct Me {
     pub has_password: bool,
     /// Whether the account can sign in through OpenID Connect.
     pub has_oidc: bool,
+    /// Whether signing in with the password also needs a code from an authenticator app.
+    pub has_totp: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -54,4 +62,29 @@ pub struct SetPassword {
     /// Required if the account already has a password.
     pub current_password: Option<String>,
     pub new_password: String,
+}
+
+/// A new TOTP secret, to add to an authenticator app. Signing in only needs
+/// codes from it once a code is confirmed.
+#[derive(Serialize, ToSchema)]
+pub struct TotpSetup {
+    /// The secret in Base32, to type into the app.
+    pub secret: String,
+    /// The `otpauth://` URL with the secret, which the QR code holds.
+    pub url: String,
+    /// A PNG of the QR code, in Base64.
+    pub qr_png: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct EnableTotp {
+    /// The code that the app shows now for the secret from
+    /// `POST /api/me/totp/setup`, which proves that it has the secret.
+    pub code: String,
+    pub current_password: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct DisableTotp {
+    pub current_password: String,
 }

@@ -27,3 +27,11 @@ pub struct PasswordCredentials {
     pub username: String,
     pub password: String,
 }
+
+/// The second step of signing in with a password, for accounts with
+/// two-factor authentication.
+#[derive(Deserialize, ToSchema)]
+pub struct TotpCode {
+    /// The code that the authenticator app shows now.
+    pub code: String,
+}

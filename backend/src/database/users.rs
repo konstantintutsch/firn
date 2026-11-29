@@ -123,6 +123,15 @@ async fn claim_activities(connection: &mut AsyncPgConnection, user_id: i64) -> Q
     Ok(())
 }
 
+pub async fn user_by_id(pool: &Pool, user_id: i64) -> Result<Option<User>> {
+    Ok(users::table
+        .find(user_id)
+        .select(User::as_select())
+        .first(&mut pool.get().await?)
+        .await
+        .optional()?)
+}
+
 /// The account with this username, which must already be lowercase.
 pub async fn user_by_username(pool: &Pool, username: &str) -> Result<Option<User>> {
     Ok(users::table
@@ -156,14 +165,98 @@ pub async fn set_password(pool: &Pool, user_id: i64, password_hash: &str) -> Res
     Ok(())
 }
 
-/// Removes the password and keeps the username. Only for accounts that sign in
-/// through OpenID Connect, which the database checks.
+/// Removes the password and the TOTP secret, and keeps the username. Only for
+/// accounts that sign in through OpenID Connect, which the database checks.
 pub async fn remove_password(pool: &Pool, user_id: i64) -> Result<()> {
     diesel::update(users::table.find(user_id))
-        .set(users::password_hash.eq(None::<String>))
+        .set((users::password_hash.eq(None::<String>), no_totp()))
         .execute(&mut pool.get().await?)
         .await?;
     Ok(())
+}
+
+/// Saves a new encrypted TOTP secret that signing in does not need yet.
+/// False if signing in already needs codes, whose secret must stay. The
+/// account must have a password, which the database checks.
+pub async fn set_new_totp(
+    pool: &Pool,
+    user_id: i64,
+    ciphertext: &[u8],
+    nonce: &[u8],
+) -> Result<bool> {
+    let updated = diesel::update(users::table.find(user_id).filter(users::totp.eq(false)))
+        .set((
+            users::totp_secret_ciphertext.eq(ciphertext),
+            users::totp_secret_nonce.eq(nonce),
+        ))
+        .execute(&mut pool.get().await?)
+        .await?;
+    Ok(updated == 1)
+}
+
+/// Makes signing in need codes from the new TOTP secret, with the time step
+/// of the code that confirmed it as used. False if the secret is no longer
+/// `ciphertext`, because another setup replaced it, or codes are needed already.
+pub async fn confirm_totp(
+    pool: &Pool,
+    user_id: i64,
+    ciphertext: &[u8],
+    confirmed_step: i64,
+) -> Result<bool> {
+    let updated = diesel::update(
+        users::table
+            .find(user_id)
+            .filter(users::totp.eq(false))
+            .filter(users::totp_secret_ciphertext.eq(ciphertext)),
+    )
+    .set((
+        users::totp.eq(true),
+        users::totp_last_step.eq(confirmed_step),
+    ))
+    .execute(&mut pool.get().await?)
+    .await?;
+    Ok(updated == 1)
+}
+
+/// Removes the TOTP secret, so that signing in needs no code.
+pub async fn remove_totp(pool: &Pool, user_id: i64) -> Result<()> {
+    diesel::update(users::table.find(user_id))
+        .set(no_totp())
+        .execute(&mut pool.get().await?)
+        .await?;
+    Ok(())
+}
+
+/// The values of an account without TOTP.
+#[allow(clippy::type_complexity)]
+fn no_totp() -> (
+    diesel::dsl::Eq<users::totp_secret_ciphertext, Option<Vec<u8>>>,
+    diesel::dsl::Eq<users::totp_secret_nonce, Option<Vec<u8>>>,
+    diesel::dsl::Eq<users::totp, bool>,
+    diesel::dsl::Eq<users::totp_last_step, Option<i64>>,
+) {
+    (
+        users::totp_secret_ciphertext.eq(None),
+        users::totp_secret_nonce.eq(None),
+        users::totp.eq(false),
+        users::totp_last_step.eq(None),
+    )
+}
+
+/// Marks a TOTP time step as used. False if it or a later one was used before,
+/// so that a code cannot sign in twice, even from two requests at once.
+pub async fn use_totp_step(pool: &Pool, user_id: i64, step: i64) -> Result<bool> {
+    let updated = diesel::update(
+        users::table.find(user_id).filter(
+            users::totp_last_step
+                .is_null()
+                .or(users::totp_last_step.lt(step)),
+        ),
+    )
+    .set(users::totp_last_step.eq(step))
+    .execute(&mut pool.get().await?)
+    .await?;
+    Ok(updated == 1)
 }
 
 /// The status of the account's last finished sync.

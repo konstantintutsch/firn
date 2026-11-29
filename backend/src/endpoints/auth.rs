@@ -1,5 +1,5 @@
 //! `/api/auth`: signing in through the OpenID Connect provider or with a
-//! password, and out.
+//! password and maybe a code, and out.
 
 use axum::Json;
 use axum::extract::{Query, State};
@@ -10,9 +10,12 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::{ApiError, require_header};
-use crate::authentication::{self, LOGIN_COOKIE, SESSION_COOKIE, SESSION_DAYS, cookie, redirect};
+use crate::authentication::{
+    self, CODE_TIMEOUT, LOGIN_COOKIE, PasswordLogin, SESSION_COOKIE, SESSION_DAYS, TOTP_COOKIE,
+    cookie, redirect,
+};
 use crate::database;
-use crate::models::{AuthMethods, CallbackQuery, ErrorBody, PasswordCredentials};
+use crate::models::{AuthMethods, CallbackQuery, ErrorBody, PasswordCredentials, TotpCode};
 use crate::secret;
 use crate::state::AppState;
 
@@ -24,6 +27,7 @@ pub(super) fn router() -> OpenApiRouter<AppState> {
             .routes(routes!(login))
             .routes(routes!(callback))
             .routes(routes!(password_login))
+            .routes(routes!(password_code))
             .routes(routes!(password_signup))
             .routes(routes!(logout)),
     )
@@ -44,7 +48,9 @@ pub(super) async fn methods(State(state): State<AppState>) -> Json<AuthMethods> 
     })
 }
 
-/// Signs in with a username and a password, and starts a session.
+/// Signs in with a username and a password, and starts a session. For an
+/// account with two-factor authentication, it answers 202 instead and the
+/// sign-in waits for the code at `/api/auth/password/code`.
 ///
 /// Requires the `X-Requested-With` header.
 #[utoipa::path(
@@ -53,6 +59,7 @@ pub(super) async fn methods(State(state): State<AppState>) -> Json<AuthMethods> 
     request_body = PasswordCredentials,
     responses(
         (status = 204, description = "Signed in. The session is in a cookie"),
+        (status = 202, description = "The password is right, and the account also needs a code. The sign-in is in a cookie for 5 minutes"),
         (status = 401, description = "Wrong username or password", body = ErrorBody),
         (status = 403, description = "Passwords are turned off, or the header is missing", body = ErrorBody),
         (status = 429, description = "Too many sign-ins from this client", body = ErrorBody),
@@ -64,8 +71,61 @@ pub(super) async fn password_login(
     Json(body): Json<PasswordCredentials>,
 ) -> Result<Response, ApiError> {
     require_header(&headers)?;
-    let token = authentication::password_login(&state, &body.username, &body.password).await?;
-    Ok(signed_in(&state, &token))
+    match authentication::password_login(&state, &body.username, &body.password).await? {
+        PasswordLogin::Session(token) => Ok(signed_in(&state, &token)),
+        PasswordLogin::CodeRequired(token) => {
+            let mut response = StatusCode::ACCEPTED.into_response();
+            response.headers_mut().insert(
+                SET_COOKIE,
+                state.auth.cookie(
+                    TOTP_COOKIE,
+                    &token,
+                    CODE_TIMEOUT.as_secs() as i64,
+                    "/api/auth",
+                ),
+            );
+            Ok(response)
+        }
+    }
+}
+
+/// Finishes a sign-in with a password with the code from the authenticator
+/// app, and starts a session. After 5 wrong codes, or after 5 minutes, the
+/// password is needed again.
+///
+/// Requires the `X-Requested-With` header.
+#[utoipa::path(
+    post,
+    path = "/api/auth/password/code",
+    request_body = TotpCode,
+    responses(
+        (status = 204, description = "Signed in. The session is in a cookie"),
+        (status = 401, description = "The code is wrong, or the sign-in expired", body = ErrorBody),
+        (status = 403, description = "Passwords are turned off, or the header is missing", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client", body = ErrorBody),
+    )
+)]
+pub(super) async fn password_code(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<TotpCode>,
+) -> Result<Response, ApiError> {
+    require_header(&headers)?;
+    let token = cookie(&headers, TOTP_COOKIE);
+    let clear = state.auth.cookie(TOTP_COOKIE, "", 0, "/api/auth");
+    match authentication::code_login(&state, token, &body.code).await {
+        Ok(session) => {
+            let mut response = signed_in(&state, &session);
+            response.headers_mut().append(SET_COOKIE, clear);
+            Ok(response)
+        }
+        Err(ApiError::LoginExpired) => {
+            let mut response = ApiError::LoginExpired.into_response();
+            response.headers_mut().append(SET_COOKIE, clear);
+            Ok(response)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Creates an account that signs in with a password, and starts a session.
