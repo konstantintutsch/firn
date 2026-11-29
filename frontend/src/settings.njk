@@ -16,6 +16,7 @@
           <button id="key-open" class="panel-button" type="button" data-i18n>Garmin key</button>
           <button id="username-open" class="panel-button" type="button" hidden data-i18n>Username</button>
           <button id="password-open" class="panel-button" type="button" hidden data-i18n>Password</button>
+          <button id="totp-open" class="panel-button" type="button" hidden data-i18n>Two-factor authentication</button>
         </div>
         <p id="settings-message" role="status"></p>
         <dialog id="key-dialog" class="form-dialog" aria-labelledby="key-title">
@@ -69,6 +70,27 @@
               <button class="primary-button" type="submit" data-i18n>Save password</button>
               <button id="password-remove" class="panel-button danger-button" type="button" hidden data-i18n>Remove password</button>
               <button id="password-cancel" class="panel-button" type="button" data-i18n>Cancel</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="totp-dialog" class="form-dialog" aria-labelledby="totp-title">
+          <form id="totp-form">
+            <h3 id="totp-title" data-i18n>Two-factor authentication</h3>
+            <p id="totp-status" class="muted"></p>
+            <div id="totp-new" class="totp-new" hidden>
+              <img id="totp-qr" class="totp-qr" width="200" height="200" alt="QR code for your authenticator app" data-i18n-attrs="alt">
+              <p class="muted"><span data-i18n>Or enter this key:</span> <code id="totp-secret" class="totp-secret"></code></p>
+              <label><span data-i18n>Code from your authenticator app</span>
+                <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="8">
+              </label>
+            </div>
+            <label><span data-i18n>Current password</span>
+              <input name="current_password" type="password" autocomplete="current-password" required>
+            </label>
+            <p id="totp-message" role="status"></p>
+            <div class="panel-actions">
+              <button class="primary-button" type="submit" data-i18n>Turn on</button>
+              <button id="totp-cancel" class="panel-button" type="button" data-i18n>Cancel</button>
             </div>
           </form>
         </dialog>

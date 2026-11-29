@@ -93,6 +93,26 @@ const GERMAN = {
     "Passwort entfernen? Du kannst dich weiterhin mit Single Sign-on anmelden.",
   "Password removed. Sign in with single sign-on.": "Passwort entfernt. Melde dich mit Single Sign-on an.",
   "Could not remove the password.": "Das Passwort konnte nicht entfernt werden.",
+  "Two-factor authentication": "Zwei-Faktor-Authentifizierung",
+  "Code from your authenticator app": "Code aus deiner Authenticator-App",
+  "Enter the code from your authenticator app.": "Gib den Code aus deiner Authenticator-App ein.",
+  Code: "Code",
+  Back: "Zurück",
+  "QR code for your authenticator app": "QR-Code für deine Authenticator-App",
+  "Or enter this key:": "Oder gib diesen Schlüssel ein:",
+  "Turn on": "Einschalten",
+  "Turn off": "Ausschalten",
+  "Signing in with your password also needs a code from your authenticator app.":
+    "Die Anmeldung mit deinem Passwort braucht auch einen Code aus deiner Authenticator-App.",
+  "Scan the QR code with an authenticator app, then enter the code it shows.":
+    "Scanne den QR-Code mit einer Authenticator-App und gib dann den Code ein, den sie zeigt.",
+  "Could not set up two-factor authentication.": "Die Zwei-Faktor-Authentifizierung konnte nicht eingerichtet werden.",
+  "Could not save two-factor authentication.": "Die Zwei-Faktor-Authentifizierung konnte nicht gespeichert werden.",
+  "Turn off two-factor authentication? Your password alone signs in again.":
+    "Zwei-Faktor-Authentifizierung ausschalten? Dann meldet dich dein Passwort wieder allein an.",
+  "Two-factor authentication is off.": "Die Zwei-Faktor-Authentifizierung ist ausgeschaltet.",
+  "Two-factor authentication is on. Signing in with your password also needs a code now.":
+    "Die Zwei-Faktor-Authentifizierung ist eingeschaltet. Die Anmeldung mit deinem Passwort braucht jetzt auch einen Code.",
   Update: "Aktualisieren",
   "More formats": "Weitere Formate",
   "Race result": "Wettkampfergebnis",
@@ -280,6 +300,12 @@ const GERMAN = {
   "the account has no other way to sign in": "Das Konto hat keine andere Möglichkeit, sich anzumelden.",
   "the username comes from the OpenID Connect provider": "Der Benutzername kommt vom OpenID-Connect-Anbieter.",
   "the OpenID Connect provider gave no username": "Der OpenID-Connect-Anbieter hat keinen Benutzernamen übermittelt.",
+  "the sign-in expired. Enter your password again": "Die Anmeldung ist abgelaufen. Gib dein Passwort erneut ein.",
+  "set up two-factor authentication first": "Richte zuerst die Zwei-Faktor-Authentifizierung ein.",
+  "two-factor authentication is on already": "Die Zwei-Faktor-Authentifizierung ist schon eingeschaltet.",
+  "the setup changed. Scan the new QR code": "Die Einrichtung hat sich geändert. Scanne den neuen QR-Code.",
+  "the code is wrong": "Der Code ist falsch.",
+  "add a password first": "Füge zuerst ein Passwort hinzu.",
 
   // Map
   "Heatmap of all activities": "Heatmap aller Aktivitäten",
