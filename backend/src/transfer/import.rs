@@ -45,7 +45,7 @@ pub fn import(
     handle: &Handle,
     pool: &Pool,
     files: &FileStore,
-    user_id: i64,
+    user_id: Uuid,
     path: &Path,
     replace: bool,
     apple_health: Option<AppleHealthScope>,
@@ -83,7 +83,7 @@ pub(super) struct Import<'a> {
     handle: &'a Handle,
     pool: &'a Pool,
     files: &'a FileStore,
-    user_id: i64,
+    user_id: Uuid,
     kept: RefCell<Kept>,
 }
 

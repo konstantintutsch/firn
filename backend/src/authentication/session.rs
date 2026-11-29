@@ -27,7 +27,7 @@ pub(crate) const SESSION_DAYS: i64 = 30;
 ///
 /// Checking it needs no database, so the account may have been deleted since.
 pub struct CurrentUser {
-    pub id: i64,
+    pub id: Uuid,
     pub session_id: Uuid,
 }
 
@@ -64,7 +64,7 @@ pub(crate) struct NewSession {
 }
 
 /// Starts a session of the account.
-pub(crate) async fn start_session(state: &AppState, user_id: i64) -> anyhow::Result<NewSession> {
+pub(crate) async fn start_session(state: &AppState, user_id: Uuid) -> anyhow::Result<NewSession> {
     let refresh = secret::random_token();
     let expires = Utc::now() + chrono::Duration::days(SESSION_DAYS);
     let session_id =

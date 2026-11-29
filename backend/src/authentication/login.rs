@@ -216,7 +216,7 @@ pub(crate) async fn finish_login(
         username.as_deref(),
     )
     .await?;
-    tracing::info!(user_id = user.id, "signed in");
+    tracing::info!(user_id = %user.id, "signed in");
     start_session(state, user.id).await
 }
 

@@ -23,7 +23,7 @@ pub use search::*;
 
 /// Inserts or updates activity metadata. Never touches a run's saved track, and
 /// never changes or moves an activity that another account saved already.
-pub async fn upsert_activities(pool: &Pool, user_id: i64, activities: &[Activity]) -> Result<()> {
+pub async fn upsert_activities(pool: &Pool, user_id: Uuid, activities: &[Activity]) -> Result<()> {
     let activities: Vec<_> = activities.iter().map(|activity| (activity, None)).collect();
     upsert_activities_with_ids(pool, user_id, &activities).await
 }
@@ -31,7 +31,7 @@ pub async fn upsert_activities(pool: &Pool, user_id: i64, activities: &[Activity
 /// Like `upsert_activities`, and a new activity takes the ID that goes with it, if any.
 pub async fn upsert_activities_with_ids(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     activities: &[(&Activity, Option<Uuid>)],
 ) -> Result<()> {
     let rows: Vec<_> = activities
@@ -60,7 +60,7 @@ pub async fn upsert_activities_with_ids(
             activities::duration_s.eq(excluded(activities::duration_s)),
             activities::summary.eq(excluded(activities::summary)),
             activities::user_id.eq(diesel::dsl::sql::<
-                diesel::sql_types::Nullable<diesel::sql_types::Int8>,
+                diesel::sql_types::Nullable<diesel::sql_types::Uuid>,
             >(
                 "coalesce(activities.user_id, excluded.user_id)"
             )),
@@ -79,7 +79,7 @@ pub async fn upsert_activities_with_ids(
 
 /// `None` if the activity belongs to another account.
 /// The summary of one of the account's activities, as Garmin's list sent it.
-pub async fn summary(pool: &Pool, user_id: i64, id: Uuid) -> Result<Option<Value>> {
+pub async fn summary(pool: &Pool, user_id: Uuid, id: Uuid) -> Result<Option<Value>> {
     Ok(activities::table
         .find(id)
         .filter(activities::user_id.eq(user_id))
@@ -107,7 +107,7 @@ impl Missing {
 /// Garmin IDs, in one query, by Garmin ID. Activities of other accounts are left out.
 pub async fn missing_many(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     garmin_ids: &[i64],
 ) -> Result<HashMap<i64, (Uuid, Missing)>> {
     let rows: Vec<(i64, Uuid, MissingRow)> = activities::table
@@ -131,7 +131,7 @@ pub async fn missing_many(
         .collect())
 }
 
-pub async fn missing(pool: &Pool, user_id: i64, id: Uuid) -> Result<Option<Missing>> {
+pub async fn missing(pool: &Pool, user_id: Uuid, id: Uuid) -> Result<Option<Missing>> {
     let row: Option<MissingRow> = activities::table
         .find(id)
         .filter(activities::user_id.eq(user_id))
@@ -149,7 +149,7 @@ pub async fn missing(pool: &Pool, user_id: i64, id: Uuid) -> Result<Option<Missi
 
 /// Marks the images of activities as done whose saved details list none, so that
 /// a sync does not wait for each of them.
-pub async fn skip_activities_without_images(pool: &Pool, user_id: i64) -> Result<()> {
+pub async fn skip_activities_without_images(pool: &Pool, user_id: Uuid) -> Result<()> {
     diesel::update(
         activities::table
             .filter(activities::user_id.eq(user_id))
@@ -194,7 +194,7 @@ pub async fn save_workouts(pool: &Pool, id: Uuid, workouts: &Value) -> Result<()
 }
 
 /// The first day of saved activities in local time, where the health data starts.
-pub async fn first_activity_day(pool: &Pool, user_id: i64) -> Result<Option<NaiveDate>> {
+pub async fn first_activity_day(pool: &Pool, user_id: Uuid) -> Result<Option<NaiveDate>> {
     let first: Option<String> = activities::table
         .filter(activities::user_id.eq(user_id))
         .select(min(activities::started_local))
@@ -207,7 +207,7 @@ pub async fn first_activity_day(pool: &Pool, user_id: i64) -> Result<Option<Naiv
 /// start and then ID, so that activities with the same start still take turns.
 pub async fn neighbors(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     id: Uuid,
     started_at: DateTime<Utc>,
 ) -> Result<(Option<Uuid>, Option<Uuid>)> {
@@ -244,7 +244,7 @@ pub async fn neighbors(
 }
 
 /// The IDs of all of the account's activities, oldest first.
-pub async fn activity_ids(pool: &Pool, user_id: i64) -> Result<Vec<Uuid>> {
+pub async fn activity_ids(pool: &Pool, user_id: Uuid) -> Result<Vec<Uuid>> {
     Ok(activities::table
         .filter(activities::user_id.eq(user_id))
         .order((activities::started_at, activities::id))
@@ -254,7 +254,7 @@ pub async fn activity_ids(pool: &Pool, user_id: i64) -> Result<Vec<Uuid>> {
 }
 
 /// Deletes some of the account's activities, with their tracks, photos and results.
-pub async fn delete_activities(pool: &Pool, user_id: i64, ids: &[Uuid]) -> Result<()> {
+pub async fn delete_activities(pool: &Pool, user_id: Uuid, ids: &[Uuid]) -> Result<()> {
     diesel::delete(
         activities::table
             .filter(activities::user_id.eq(user_id))
@@ -268,7 +268,7 @@ pub async fn delete_activities(pool: &Pool, user_id: i64, ids: &[Uuid]) -> Resul
 /// The IDs of the account's activities with these Garmin IDs, by Garmin ID.
 pub async fn ids_by_garmin_id(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     garmin_ids: &[i64],
 ) -> Result<HashMap<i64, Uuid>> {
     let rows: Vec<(i64, Uuid)> = activities::table
@@ -282,7 +282,7 @@ pub async fn ids_by_garmin_id(
 
 /// Whose an activity is: `None` if it is not saved, `Some(None)` if it is from
 /// before accounts.
-pub async fn owner(pool: &Pool, garmin_id: i64) -> Result<Option<Option<i64>>> {
+pub async fn owner(pool: &Pool, garmin_id: i64) -> Result<Option<Option<Uuid>>> {
     Ok(activities::table
         .filter(activities::garmin_id.eq(garmin_id))
         .select(activities::user_id)

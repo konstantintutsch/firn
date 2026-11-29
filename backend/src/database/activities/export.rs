@@ -12,7 +12,7 @@ use crate::models::ActivityExport;
 
 pub async fn activity_exports(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     ids: &[Uuid],
 ) -> Result<Vec<ActivityExport>> {
     let mut connection = pool.get().await?;

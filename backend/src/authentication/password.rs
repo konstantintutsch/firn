@@ -165,7 +165,7 @@ pub(crate) async fn password_login(
             user.id,
         )?));
     }
-    tracing::info!(user_id = user.id, "signed in with a password");
+    tracing::info!(user_id = %user.id, "signed in with a password");
     Ok(PasswordLogin::Session(start_session(state, user.id).await?))
 }
 
@@ -185,7 +185,7 @@ pub(crate) async fn password_signup(
     let user: User = database::create_password_user(&state.pool, &username, &hash)
         .await?
         .ok_or(ApiError::Conflict("this username is taken"))?;
-    tracing::info!(user_id = user.id, "created an account with a password");
+    tracing::info!(user_id = %user.id, "created an account with a password");
     Ok(start_session(state, user.id).await?)
 }
 
@@ -223,7 +223,7 @@ pub(crate) async fn change_username(
     if !database::set_username(&state.pool, user.id, &username).await? {
         return Err(ApiError::Conflict("this username is taken"));
     }
-    tracing::info!(user_id = user.id, "changed the username");
+    tracing::info!(user_id = %user.id, "changed the username");
     Ok(())
 }
 
@@ -249,7 +249,7 @@ pub(crate) async fn change_password(
     let hash = hash_password(new_password).await?;
     database::set_password(&state.pool, user.id, &hash).await?;
     database::delete_other_sessions(&state.pool, user.id, current_session).await?;
-    tracing::info!(user_id = user.id, "changed the password");
+    tracing::info!(user_id = %user.id, "changed the password");
     Ok(())
 }
 

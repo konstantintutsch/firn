@@ -196,7 +196,7 @@ async fn activity_of_another_account_is_left_unchanged() {
         .await
         .unwrap();
 
-    let (name, activity_type, owner): (String, String, Option<i64>) = activities::table
+    let (name, activity_type, owner): (String, String, Option<uuid::Uuid>) = activities::table
         .filter(activities::garmin_id.eq(1))
         .select((
             activities::name,

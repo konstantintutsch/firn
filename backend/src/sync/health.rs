@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use chrono::{Days, NaiveDate};
 
+use uuid::Uuid;
+
 use crate::database::{self, Pool};
 use crate::garmin::{GarminClient, GarminError};
 use crate::wellness::{self, KINDS, Kind, Period};
@@ -30,7 +32,7 @@ struct Request {
 pub async fn sync_health(
     pool: &Pool,
     client: &mut GarminClient,
-    user_id: i64,
+    user_id: Uuid,
     range: HealthRange,
     pause: Duration,
     report: &mut Report,
@@ -94,7 +96,7 @@ pub async fn sync_health(
 
 async fn health_requests(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     first: NaiveDate,
     today: NaiveDate,
 ) -> Result<Vec<Request>, GarminError> {

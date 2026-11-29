@@ -55,7 +55,7 @@ pub async fn save_track(pool: &Pool, id: Uuid, points: &[Point]) -> Result<()> {
 }
 
 /// Loads the Web Mercator positions of an account's tracks, each in recording order.
-pub async fn load_tracks(pool: &Pool, user_id: i64) -> Result<Vec<ActivityTrack>> {
+pub async fn load_tracks(pool: &Pool, user_id: Uuid) -> Result<Vec<ActivityTrack>> {
     let rows: Vec<(Uuid, Option<f64>, Option<f64>)> = track_points::table
         .inner_join(activities::table)
         .filter(activities::user_id.eq(user_id))

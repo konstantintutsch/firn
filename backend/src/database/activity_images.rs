@@ -57,7 +57,7 @@ pub async fn image_ids(pool: &Pool, id: Uuid) -> Result<Vec<String>> {
 /// The media type of one image of an account's activity, if it has that image.
 pub async fn image_type(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     id: Uuid,
     image_id: &str,
 ) -> Result<Option<String>> {

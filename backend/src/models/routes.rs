@@ -30,7 +30,7 @@ pub struct RouteSummary {
 #[derive(Insertable)]
 #[diesel(table_name = routes)]
 pub struct NewRoute<'a> {
-    pub user_id: i64,
+    pub user_id: Uuid,
     pub name: &'a str,
     pub description: Option<&'a str>,
     pub distance_m: f64,

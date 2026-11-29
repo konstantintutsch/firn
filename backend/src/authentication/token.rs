@@ -24,7 +24,7 @@ struct Claims {
 
 /// Who an access token was given to.
 pub struct AccessClaims {
-    pub user_id: i64,
+    pub user_id: Uuid,
     pub session_id: Uuid,
 }
 
@@ -54,7 +54,7 @@ impl AccessKeys {
         }
     }
 
-    pub fn issue(&self, user_id: i64, session_id: Uuid) -> anyhow::Result<String> {
+    pub fn issue(&self, user_id: Uuid, session_id: Uuid) -> anyhow::Result<String> {
         let now = Utc::now().timestamp();
         let claims = Claims {
             sub: user_id.to_string(),
@@ -90,15 +90,20 @@ mod tests {
     #[test]
     fn verifies_its_own_tokens() {
         let keys = AccessKeys::new(SECRET);
+        let user_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
-        let claims = keys.verify(&keys.issue(7, session_id).unwrap()).unwrap();
-        assert_eq!(claims.user_id, 7);
+        let claims = keys
+            .verify(&keys.issue(user_id, session_id).unwrap())
+            .unwrap();
+        assert_eq!(claims.user_id, user_id);
         assert_eq!(claims.session_id, session_id);
     }
 
     #[test]
     fn refuses_tokens_of_another_secret() {
-        let token = AccessKeys::new(SECRET).issue(7, Uuid::new_v4()).unwrap();
+        let token = AccessKeys::new(SECRET)
+            .issue(Uuid::new_v4(), Uuid::new_v4())
+            .unwrap();
         let other = AccessKeys::new("another secret that is long enough");
         assert!(other.verify(&token).is_none());
     }

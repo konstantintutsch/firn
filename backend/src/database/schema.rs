@@ -15,7 +15,7 @@ diesel::table! {
         location -> Nullable<Text>,
         started_local -> Nullable<Text>,
         search_text -> Nullable<Text>,
-        user_id -> Nullable<Int8>,
+        user_id -> Nullable<Uuid>,
         details -> Nullable<Jsonb>,
         workouts -> Nullable<Jsonb>,
         images_synced_at -> Nullable<Timestamptz>,
@@ -43,7 +43,7 @@ diesel::table! {
 
 diesel::table! {
     daily_metrics (user_id, metric, day, seq) {
-        user_id -> Int8,
+        user_id -> Uuid,
         day -> Date,
         metric -> Text,
         value -> Float8,
@@ -54,7 +54,7 @@ diesel::table! {
 
 diesel::table! {
     garmin_documents (user_id, kind, period) {
-        user_id -> Int8,
+        user_id -> Uuid,
         kind -> Text,
         period -> Text,
         data -> Nullable<Jsonb>,
@@ -65,7 +65,7 @@ diesel::table! {
 diesel::table! {
     routes (id) {
         id -> Uuid,
-        user_id -> Int8,
+        user_id -> Uuid,
         name -> Text,
         description -> Nullable<Text>,
         distance_m -> Float8,
@@ -80,7 +80,7 @@ diesel::table! {
 diesel::table! {
     sessions (token_hash) {
         token_hash -> Bytea,
-        user_id -> Int8,
+        user_id -> Uuid,
         created_at -> Timestamptz,
         expires_at -> Timestamptz,
         id -> Uuid,
@@ -111,7 +111,6 @@ diesel::table! {
 
 diesel::table! {
     users (id) {
-        id -> Int8,
         oidc_issuer -> Nullable<Text>,
         oidc_subject -> Nullable<Text>,
         email -> Nullable<Text>,
@@ -125,6 +124,7 @@ diesel::table! {
         totp_secret_nonce -> Nullable<Bytea>,
         totp -> Bool,
         totp_last_step -> Nullable<Int8>,
+        id -> Uuid,
     }
 }
 

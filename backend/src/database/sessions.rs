@@ -11,7 +11,7 @@ use crate::database::schema::sessions;
 /// that they do not pile up.
 pub async fn create_session(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     token_hash: &[u8],
     expires_at: DateTime<Utc>,
 ) -> Result<Uuid> {
@@ -32,7 +32,7 @@ pub async fn create_session(
 
 /// The ID and the account of the session with this refresh token, if it has
 /// not expired. Sessions go with their account.
-pub async fn session_by_token(pool: &Pool, token_hash: &[u8]) -> Result<Option<(Uuid, i64)>> {
+pub async fn session_by_token(pool: &Pool, token_hash: &[u8]) -> Result<Option<(Uuid, Uuid)>> {
     Ok(sessions::table
         .filter(sessions::token_hash.eq(token_hash))
         .filter(sessions::expires_at.gt(diesel::dsl::now))
@@ -58,7 +58,7 @@ pub async fn delete_session(pool: &Pool, token_hash: &[u8]) -> Result<()> {
 
 /// Ends all sessions of the account except the one with `keep_id`, after its
 /// password changed.
-pub async fn delete_other_sessions(pool: &Pool, user_id: i64, keep_id: Uuid) -> Result<()> {
+pub async fn delete_other_sessions(pool: &Pool, user_id: Uuid, keep_id: Uuid) -> Result<()> {
     diesel::delete(
         sessions::table
             .filter(sessions::user_id.eq(user_id))

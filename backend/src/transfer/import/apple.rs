@@ -145,7 +145,7 @@ impl Import<'_> {
 
     /// The ID that a workout gets, which is the same on every import.
     fn workout_id(&self, workout: &apple_health::Workout) -> i64 {
-        let mut identity = self.user_id.to_le_bytes().to_vec();
+        let mut identity = self.user_id.as_bytes().to_vec();
         identity.extend(b"apple-health");
         identity.extend(workout.start.to_rfc3339().as_bytes());
         identity.extend(workout.activity_type.as_bytes());

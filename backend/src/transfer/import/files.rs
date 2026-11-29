@@ -56,7 +56,7 @@ impl Import<'_> {
         let samples = track::parse_samples(original)?;
         let (file_name, content) = track::original_file(original)?;
         let sport = sport(&file_name, &content);
-        let mut identity = self.user_id.to_le_bytes().to_vec();
+        let mut identity = self.user_id.as_bytes().to_vec();
         identity.extend(&content);
         let summary = summary_of(imported_id(&identity), name, &sport, &samples)?;
         let activity = Activity::from_summary(summary)?;

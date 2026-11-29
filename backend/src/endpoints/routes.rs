@@ -58,7 +58,7 @@ fn checked_description(description: Option<String>) -> Result<Option<String>, Ap
 
 async fn save(
     state: &AppState,
-    user_id: i64,
+    user_id: Uuid,
     name: &str,
     description: Option<&str>,
     points: Vec<RoutePoint>,
