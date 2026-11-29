@@ -51,6 +51,7 @@ const GERMAN = {
   "Save key": "Schlüssel speichern",
   "Remove key": "Schlüssel entfernen",
   "Signed in": "Angemeldet",
+  "You are signed in as {name}.": "Du bist als {name} angemeldet.",
   "A Garmin key is saved.": "Ein Garmin-Schlüssel ist gespeichert.",
   "No Garmin key is saved yet. Add one to sync your data.":
     "Noch kein Garmin-Schlüssel gespeichert. Füge einen hinzu, um deine Daten zu synchronisieren.",

@@ -248,8 +248,10 @@ export function hasGarminKey() {
 
 /** Shows the account and whether it has a Garmin key on the settings page, with an optional `message`. */
 function showSettings(message = "") {
-  document.querySelector("#settings-account").textContent =
-    account?.username || account?.name || account?.email || t("Signed in");
+  const name = account?.username || account?.name || account?.email;
+  document.querySelector("#settings-account").textContent = name
+    ? t("You are signed in as {name}.", { name })
+    : t("Signed in");
   document.querySelector("#key-missing").hidden = hasGarminKey();
   document.querySelector("#key-saved").hidden = !hasGarminKey();
   document.querySelector("#key-remove").hidden = !hasGarminKey();
