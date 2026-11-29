@@ -13,6 +13,7 @@ use firn::state::{AppState, GarminSettings};
 use std::io::Write;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
 use wiremock::MockServer;
 use zip::write::SimpleFileOptions;
 
@@ -92,11 +93,11 @@ pub fn access_keys() -> AccessKeys {
 }
 
 /// The account that tests act as, created on first use.
-pub async fn user(pool: &Pool) -> i64 {
+pub async fn user(pool: &Pool) -> Uuid {
     user_named(pool, "tester").await
 }
 
-pub async fn user_named(pool: &Pool, subject: &str) -> i64 {
+pub async fn user_named(pool: &Pool, subject: &str) -> Uuid {
     let (user, _) = database::sign_in_user(pool, ISSUER, subject, None, Some(subject), None)
         .await
         .unwrap();
@@ -104,7 +105,7 @@ pub async fn user_named(pool: &Pool, subject: &str) -> i64 {
 }
 
 /// A `Cookie` header with the access and refresh tokens of a new session of the account.
-pub async fn cookie_for(pool: &Pool, user_id: i64) -> String {
+pub async fn cookie_for(pool: &Pool, user_id: Uuid) -> String {
     let refresh = secret::random_token();
     let session_id = database::create_session(
         pool,

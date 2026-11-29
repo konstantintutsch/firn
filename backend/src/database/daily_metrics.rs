@@ -15,7 +15,7 @@ use crate::models::Vo2Reading;
 /// Daily values from `from` to `to`, sorted by metric and day.
 pub async fn daily_metrics(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
 ) -> Result<Vec<(String, NaiveDate, f64)>> {
@@ -47,7 +47,7 @@ pub async fn daily_metrics(
 /// activity if that is one of the account's.
 pub async fn save_apple_health_day(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     day: NaiveDate,
     metrics: &std::collections::BTreeMap<String, f64>,
     vo2_max: &[Vo2Reading],
@@ -159,7 +159,7 @@ pub async fn save_apple_health_day(
 pub const VO2_MAX_METRIC: &str = "vo2_max";
 
 /// The metric and day of each of the account's daily health values.
-pub async fn metric_keys(pool: &Pool, user_id: i64) -> Result<Vec<(String, NaiveDate)>> {
+pub async fn metric_keys(pool: &Pool, user_id: Uuid) -> Result<Vec<(String, NaiveDate)>> {
     Ok(daily_metrics::table
         .filter(daily_metrics::user_id.eq(user_id))
         .select((daily_metrics::metric, daily_metrics::day))
@@ -170,7 +170,7 @@ pub async fn metric_keys(pool: &Pool, user_id: i64) -> Result<Vec<(String, Naive
 /// Deletes the account's values of one metric, for some days.
 pub async fn delete_metrics(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     metric: &str,
     days: &[NaiveDate],
 ) -> Result<()> {

@@ -19,7 +19,7 @@ pub struct NewActivity<'a> {
     /// `None` gives the activity a new random ID, unless it is saved already.
     pub id: Option<Uuid>,
     pub garmin_id: i64,
-    pub user_id: i64,
+    pub user_id: Uuid,
     pub name: &'a str,
     pub activity_type: &'a str,
     pub started_at: DateTime<Utc>,
@@ -87,7 +87,7 @@ pub struct ActivityExport {
 #[derive(Debug, Default, Clone)]
 pub struct Filter {
     /// The account whose activities count.
-    pub user_id: i64,
+    pub user_id: Uuid,
     pub id: Option<Uuid>,
     pub query: Option<String>,
     pub activity_types: Vec<String>,

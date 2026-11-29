@@ -2,12 +2,14 @@ use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use uuid::Uuid;
+
 use crate::database::schema::users;
 
 #[derive(Debug, Clone, Queryable, Selectable)]
 #[diesel(table_name = users)]
 pub struct User {
-    pub id: i64,
+    pub id: Uuid,
     pub email: Option<String>,
     pub name: Option<String>,
     pub garmin_api_key: Option<Vec<u8>>,
@@ -26,7 +28,7 @@ pub struct User {
 
 #[derive(Serialize, ToSchema)]
 pub struct Me {
-    pub id: i64,
+    pub id: Uuid,
     pub name: Option<String>,
     pub email: Option<String>,
     /// The name to sign in with a password.

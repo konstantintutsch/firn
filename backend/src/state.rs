@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use tokio::task::AbortHandle;
 
+use uuid::Uuid;
+
 use crate::authentication::Auth;
 use crate::database::{self, Pool};
 use crate::files::FileStore;
@@ -33,12 +35,12 @@ pub struct AppState {
     pub(crate) auth: Arc<Auth>,
     pub(crate) files: FileStore,
     /// By account.
-    pub(crate) sync: Arc<Mutex<HashMap<i64, SyncStatus>>>,
+    pub(crate) sync: Arc<Mutex<HashMap<Uuid, SyncStatus>>>,
     /// The running syncs by account, to cancel them.
-    pub(crate) sync_tasks: Arc<Mutex<HashMap<i64, AbortHandle>>>,
+    pub(crate) sync_tasks: Arc<Mutex<HashMap<Uuid, AbortHandle>>>,
     /// By account. Loaded on the first request and again after a sync, because the
     /// heatmap walks every track on every request, which would be slow from the database.
-    tracks: Arc<Mutex<HashMap<i64, CachedTracks>>>,
+    tracks: Arc<Mutex<HashMap<Uuid, CachedTracks>>>,
 }
 
 impl AppState {
@@ -59,7 +61,7 @@ impl AppState {
     }
 
     /// Stops the account's running sync. False if none runs.
-    pub(crate) fn cancel_sync(&self, user_id: i64) -> bool {
+    pub(crate) fn cancel_sync(&self, user_id: Uuid) -> bool {
         match self.sync_tasks.lock().unwrap().get(&user_id) {
             Some(task) => {
                 task.abort();
@@ -70,7 +72,7 @@ impl AppState {
     }
 
     /// Loads each account's tracks once. Loading for one account never waits for another.
-    pub(crate) async fn tracks(&self, user_id: i64) -> anyhow::Result<Arc<Vec<ActivityTrack>>> {
+    pub(crate) async fn tracks(&self, user_id: Uuid) -> anyhow::Result<Arc<Vec<ActivityTrack>>> {
         let cell = {
             let mut cache = self.tracks.lock().unwrap();
             if !cache.contains_key(&user_id) && cache.len() >= MAX_CACHED_ACCOUNTS {
@@ -101,7 +103,7 @@ impl AppState {
     }
 
     /// Makes the next request load the account's tracks again, after a sync changed them.
-    pub(crate) fn forget_tracks(&self, user_id: i64) {
+    pub(crate) fn forget_tracks(&self, user_id: Uuid) {
         self.tracks.lock().unwrap().remove(&user_id);
     }
 }

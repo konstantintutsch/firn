@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use chrono::Utc;
 
+use uuid::Uuid;
+
 use super::{HealthRange, Report, sync_all};
 use crate::database;
 use crate::endpoints::ApiError;
@@ -53,15 +55,15 @@ pub async fn sync_periodically(state: AppState, interval: Duration) {
         };
         for user in users {
             match start_sync_of(&state, &user) {
-                Ok(_) => tracing::info!(user_id = user.id, "started an automatic sync"),
+                Ok(_) => tracing::info!(user_id = %user.id, "started an automatic sync"),
                 Err(ApiError::Conflict(_)) => {}
-                Err(error) => tracing::warn!(user_id = user.id, ?error, "no automatic sync"),
+                Err(error) => tracing::warn!(user_id = %user.id, ?error, "no automatic sync"),
             }
         }
     }
 }
 
-async fn run_sync(state: AppState, user_id: i64, api_key: String) {
+async fn run_sync(state: AppState, user_id: Uuid, api_key: String) {
     let task = {
         let state = state.clone();
         tokio::spawn(async move {
@@ -119,7 +121,7 @@ async fn run_sync(state: AppState, user_id: i64, api_key: String) {
                 });
             }
             Err(error) if error.is_cancelled() => {
-                tracing::info!(user_id, "sync cancelled");
+                tracing::info!(%user_id, "sync cancelled");
                 status.state = SyncState::Cancelled;
             }
             Err(error) => {

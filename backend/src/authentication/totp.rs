@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use rand::RngCore;
 use totp_rs::{Builder, Totp};
 
+use uuid::Uuid;
+
 use crate::database;
 use crate::endpoints::ApiError;
 use crate::models::{TotpSetup, User};
@@ -29,7 +31,7 @@ const ISSUER: &str = "Firn";
 const SECRET_BYTES: usize = 20;
 
 pub(crate) struct PendingCode {
-    user_id: i64,
+    user_id: Uuid,
     started: Instant,
     attempts: u32,
 }
@@ -115,7 +117,7 @@ pub(crate) async fn enable_totp(
             "the setup changed. Scan the new QR code",
         ));
     }
-    tracing::info!(user_id = user.id, "turned on two-factor authentication");
+    tracing::info!(user_id = %user.id, "turned on two-factor authentication");
     Ok(())
 }
 
@@ -128,7 +130,7 @@ pub(crate) async fn disable_totp(
     require_enabled(state)?;
     check_current_password(user, Some(current_password)).await?;
     database::remove_totp(&state.pool, user.id).await?;
-    tracing::info!(user_id = user.id, "turned off two-factor authentication");
+    tracing::info!(user_id = %user.id, "turned off two-factor authentication");
     Ok(())
 }
 
@@ -138,7 +140,7 @@ pub(super) fn needs_code(user: &User) -> bool {
 
 /// Remembers a sign-in whose password was right, and returns the token that
 /// [`code_login`] finishes it with.
-pub(super) fn begin_code_login(auth: &Auth, user_id: i64) -> Result<String, ApiError> {
+pub(super) fn begin_code_login(auth: &Auth, user_id: Uuid) -> Result<String, ApiError> {
     let token = secret::random_token();
     let mut pending = auth.pending_codes.lock().unwrap();
     pending.retain(|_, login| login.started.elapsed() < CODE_TIMEOUT);
@@ -190,7 +192,7 @@ pub(crate) async fn code_login(
         return Err(ApiError::WrongCode);
     }
     state.auth.pending_codes.lock().unwrap().remove(token);
-    tracing::info!(user_id, "signed in with a password and a code");
+    tracing::info!(%user_id, "signed in with a password and a code");
     Ok(start_session(state, user_id).await?)
 }
 

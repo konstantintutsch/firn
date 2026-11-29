@@ -285,7 +285,7 @@ async fn an_oidc_account_can_add_a_password() {
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     let password_session = session_cookie(&response);
     let me_body = json_body(me(&state, &password_session).await).await;
-    assert_eq!(me_body["id"], common::user(state.pool()).await);
+    assert_eq!(me_body["id"], common::user(state.pool()).await.to_string());
 }
 
 #[tokio::test]

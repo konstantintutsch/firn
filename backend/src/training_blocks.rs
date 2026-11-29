@@ -2,6 +2,8 @@
 
 use anyhow::Result;
 
+use uuid::Uuid;
+
 use crate::database::{self, Pool};
 use crate::models::{RaceDay, TrainingBlock};
 
@@ -27,7 +29,7 @@ pub fn training_blocks(races: &[RaceDay]) -> Vec<TrainingBlock> {
 }
 
 /// The account's training blocks, newest first.
-pub async fn training_blocks_of(pool: &Pool, user_id: i64) -> Result<Vec<TrainingBlock>> {
+pub async fn training_blocks_of(pool: &Pool, user_id: Uuid) -> Result<Vec<TrainingBlock>> {
     let races = database::race_days(pool, user_id).await?;
     let mut blocks = training_blocks(&races);
     blocks.reverse();

@@ -56,7 +56,7 @@ pub async fn search_activities(
 /// One activity of an account, with Garmin's summary and the original file.
 pub async fn activity_with_summary(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     id: Uuid,
 ) -> Result<Option<(ActivitySummary, Value)>> {
     Ok(activities::table
@@ -71,7 +71,7 @@ pub async fn activity_with_summary(
 /// Each activity type that has a track, with how many activities have it, most first.
 pub async fn activity_types(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     without_gps: bool,
 ) -> Result<Vec<(String, i64)>> {
     let mut query = activities::table

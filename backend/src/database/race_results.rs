@@ -24,7 +24,7 @@ pub async fn race_results(pool: &Pool, ids: &[Uuid]) -> Result<HashMap<Uuid, Rac
 /// Saves the result of one of the account's activities. False if it has no such activity.
 pub async fn save_race_result(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     id: Uuid,
     result: &RaceResult,
 ) -> Result<bool> {
@@ -58,7 +58,7 @@ pub async fn save_race_result(
 }
 
 /// Removes the result of one of the account's activities.
-pub async fn delete_race_result(pool: &Pool, user_id: i64, id: Uuid) -> Result<()> {
+pub async fn delete_race_result(pool: &Pool, user_id: Uuid, id: Uuid) -> Result<()> {
     diesel::delete(
         race_results::table.filter(
             race_results::activity_id.eq_any(
@@ -75,7 +75,7 @@ pub async fn delete_race_result(pool: &Pool, user_id: i64, id: Uuid) -> Result<(
 }
 
 /// The account's races that have a result, oldest first.
-pub async fn race_days(pool: &Pool, user_id: i64) -> Result<Vec<RaceDay>> {
+pub async fn race_days(pool: &Pool, user_id: Uuid) -> Result<Vec<RaceDay>> {
     #[derive(Queryable)]
     struct Row {
         id: Uuid,

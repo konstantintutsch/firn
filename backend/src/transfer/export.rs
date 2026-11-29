@@ -5,6 +5,8 @@ use tokio::runtime::Handle;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
+use uuid::Uuid;
+
 use super::format::{
     ExportedActivity, ExportedDocument, ExportedImage, FORMAT_VERSION, MARKER, Marker,
 };
@@ -17,7 +19,7 @@ pub fn export(
     handle: &Handle,
     pool: &Pool,
     files: &FileStore,
-    user_id: i64,
+    user_id: Uuid,
     out: impl Write + Seek,
 ) -> Result<()> {
     let mut zip = ZipWriter::new(out);

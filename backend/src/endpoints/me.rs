@@ -58,7 +58,7 @@ pub(super) async fn delete_me(
     }
     database::delete_user(&state.pool, user.id).await?;
     state.forget_tracks(user.id);
-    tracing::info!(user_id = user.id, "deleted an account");
+    tracing::info!(user_id = %user.id, "deleted an account");
     let mut response = StatusCode::NO_CONTENT.into_response();
     for cookie in state.auth.clear_session_cookies() {
         response.headers_mut().append(SET_COOKIE, cookie);

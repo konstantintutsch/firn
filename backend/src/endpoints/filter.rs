@@ -1,9 +1,11 @@
+use uuid::Uuid;
+
 use crate::database::Pool;
 use crate::models::{Filter, FilterQuery};
 use crate::training_blocks;
 
 impl FilterQuery {
-    pub async fn into_filter(self, pool: &Pool, user_id: i64) -> anyhow::Result<Filter> {
+    pub async fn into_filter(self, pool: &Pool, user_id: Uuid) -> anyhow::Result<Filter> {
         let query = self;
         let block = match query.block {
             Some(id) => training_blocks::training_blocks_of(pool, user_id)

@@ -10,7 +10,7 @@ use crate::database::schema::{activities, routes};
 use crate::models::{NewRoute, RouteRecord, RouteSummary};
 
 /// The IDs of all of the account's routes.
-pub async fn route_ids(pool: &Pool, user_id: i64) -> Result<Vec<Uuid>> {
+pub async fn route_ids(pool: &Pool, user_id: Uuid) -> Result<Vec<Uuid>> {
     Ok(routes::table
         .filter(routes::user_id.eq(user_id))
         .select(routes::id)
@@ -19,7 +19,7 @@ pub async fn route_ids(pool: &Pool, user_id: i64) -> Result<Vec<Uuid>> {
 }
 
 /// Deletes some of the account's routes.
-pub async fn delete_routes(pool: &Pool, user_id: i64, ids: &[Uuid]) -> Result<()> {
+pub async fn delete_routes(pool: &Pool, user_id: Uuid, ids: &[Uuid]) -> Result<()> {
     diesel::delete(
         routes::table
             .filter(routes::user_id.eq(user_id))
@@ -39,7 +39,7 @@ pub async fn insert_route(pool: &Pool, route: &NewRoute<'_>) -> Result<RouteSumm
 }
 
 /// The account's routes, newest first.
-pub async fn list_routes(pool: &Pool, user_id: i64) -> Result<Vec<RouteSummary>> {
+pub async fn list_routes(pool: &Pool, user_id: Uuid) -> Result<Vec<RouteSummary>> {
     Ok(routes::table
         .filter(routes::user_id.eq(user_id))
         .order((routes::created_at.desc(), routes::id.desc()))
@@ -49,7 +49,7 @@ pub async fn list_routes(pool: &Pool, user_id: i64) -> Result<Vec<RouteSummary>>
 }
 
 /// One route of the account, with its points.
-pub async fn route(pool: &Pool, user_id: i64, id: Uuid) -> Result<Option<(RouteSummary, Value)>> {
+pub async fn route(pool: &Pool, user_id: Uuid, id: Uuid) -> Result<Option<(RouteSummary, Value)>> {
     Ok(routes::table
         .filter(routes::user_id.eq(user_id))
         .filter(routes::id.eq(id))
@@ -62,7 +62,7 @@ pub async fn route(pool: &Pool, user_id: i64, id: Uuid) -> Result<Option<(RouteS
 /// Renames a route of the account. False if it has no such route.
 pub async fn update_route(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     id: Uuid,
     name: &str,
     description: Option<&str>,
@@ -79,7 +79,7 @@ pub async fn update_route(
 }
 
 /// Removes a route of the account.
-pub async fn delete_route(pool: &Pool, user_id: i64, id: Uuid) -> Result<()> {
+pub async fn delete_route(pool: &Pool, user_id: Uuid, id: Uuid) -> Result<()> {
     diesel::delete(
         routes::table
             .filter(routes::user_id.eq(user_id))
@@ -91,7 +91,7 @@ pub async fn delete_route(pool: &Pool, user_id: i64, id: Uuid) -> Result<()> {
 }
 
 /// All of the account's routes, oldest first.
-pub async fn route_records(pool: &Pool, user_id: i64) -> Result<Vec<RouteRecord>> {
+pub async fn route_records(pool: &Pool, user_id: Uuid) -> Result<Vec<RouteRecord>> {
     Ok(routes::table
         .filter(routes::user_id.eq(user_id))
         .order((routes::created_at.asc(), routes::id.asc()))
@@ -105,12 +105,12 @@ pub async fn route_records(pool: &Pool, user_id: i64) -> Result<Vec<RouteRecord>
 /// activity only if the account has that activity.
 pub async fn import_route(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     route: &RouteRecord,
     preview: &Value,
 ) -> Result<bool> {
     let mut connection = pool.get().await?;
-    let owner: Option<i64> = routes::table
+    let owner: Option<Uuid> = routes::table
         .find(route.id)
         .select(routes::user_id)
         .first(&mut connection)

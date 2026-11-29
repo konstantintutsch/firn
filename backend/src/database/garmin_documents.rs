@@ -7,11 +7,13 @@ use diesel::upsert::excluded;
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use serde_json::Value;
 
+use uuid::Uuid;
+
 use super::Pool;
 use crate::database::schema::{daily_metrics, garmin_documents};
 
 /// The periods of a kind that are saved already.
-pub async fn document_periods(pool: &Pool, user_id: i64, kind: &str) -> Result<HashSet<String>> {
+pub async fn document_periods(pool: &Pool, user_id: Uuid, kind: &str) -> Result<HashSet<String>> {
     let periods: Vec<String> = garmin_documents::table
         .filter(garmin_documents::user_id.eq(user_id))
         .filter(garmin_documents::kind.eq(kind))
@@ -24,7 +26,7 @@ pub async fn document_periods(pool: &Pool, user_id: i64, kind: &str) -> Result<H
 /// Saves a response and the daily values read from it, replacing earlier ones.
 pub async fn save_document(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     kind: &str,
     period: &str,
     data: Option<&Value>,
@@ -86,7 +88,7 @@ pub async fn save_document(
 /// The data of one of the account's Garmin documents, like its heart rate zones.
 pub async fn document(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     kind: &str,
     period: &str,
 ) -> Result<Option<Value>> {
@@ -100,7 +102,7 @@ pub async fn document(
 }
 
 /// The kind and period of each of the account's health documents.
-pub async fn document_keys(pool: &Pool, user_id: i64) -> Result<Vec<(String, String)>> {
+pub async fn document_keys(pool: &Pool, user_id: Uuid) -> Result<Vec<(String, String)>> {
     Ok(garmin_documents::table
         .filter(garmin_documents::user_id.eq(user_id))
         .select((garmin_documents::kind, garmin_documents::period))
@@ -111,7 +113,7 @@ pub async fn document_keys(pool: &Pool, user_id: i64) -> Result<Vec<(String, Str
 /// Deletes the account's health documents of one kind, for some periods.
 pub async fn delete_documents(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     kind: &str,
     periods: &[String],
 ) -> Result<()> {
@@ -129,7 +131,7 @@ pub async fn delete_documents(
 /// A page of the account's Garmin documents, after `after` as kind and period.
 pub async fn documents(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     after: Option<(String, String)>,
     limit: i64,
 ) -> Result<Vec<(String, String, Option<Value>)>> {

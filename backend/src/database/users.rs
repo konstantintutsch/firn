@@ -4,6 +4,8 @@ use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde_json::Value;
 
+use uuid::Uuid;
+
 use super::Pool;
 use crate::database::schema::{activities, users};
 use crate::models::User;
@@ -115,7 +117,7 @@ async fn is_first_account(connection: &mut AsyncPgConnection) -> QueryResult<boo
     Ok(users::table.count().get_result::<i64>(connection).await? == 0)
 }
 
-async fn claim_activities(connection: &mut AsyncPgConnection, user_id: i64) -> QueryResult<()> {
+async fn claim_activities(connection: &mut AsyncPgConnection, user_id: Uuid) -> QueryResult<()> {
     diesel::update(activities::table.filter(activities::user_id.is_null()))
         .set(activities::user_id.eq(user_id))
         .execute(connection)
@@ -123,7 +125,7 @@ async fn claim_activities(connection: &mut AsyncPgConnection, user_id: i64) -> Q
     Ok(())
 }
 
-pub async fn user_by_id(pool: &Pool, user_id: i64) -> Result<Option<User>> {
+pub async fn user_by_id(pool: &Pool, user_id: Uuid) -> Result<Option<User>> {
     Ok(users::table
         .find(user_id)
         .select(User::as_select())
@@ -143,7 +145,7 @@ pub async fn user_by_username(pool: &Pool, username: &str) -> Result<Option<User
 }
 
 /// Saves a new username, which must already be lowercase. False if it is taken.
-pub async fn set_username(pool: &Pool, user_id: i64, username: &str) -> Result<bool> {
+pub async fn set_username(pool: &Pool, user_id: Uuid, username: &str) -> Result<bool> {
     let result = diesel::update(users::table.find(user_id))
         .set(users::username.eq(username))
         .execute(&mut pool.get().await?)
@@ -157,7 +159,7 @@ pub async fn set_username(pool: &Pool, user_id: i64, username: &str) -> Result<b
 
 /// Saves a new password hash. The account must have a username, which the
 /// database checks.
-pub async fn set_password(pool: &Pool, user_id: i64, password_hash: &str) -> Result<()> {
+pub async fn set_password(pool: &Pool, user_id: Uuid, password_hash: &str) -> Result<()> {
     diesel::update(users::table.find(user_id))
         .set(users::password_hash.eq(password_hash))
         .execute(&mut pool.get().await?)
@@ -167,7 +169,7 @@ pub async fn set_password(pool: &Pool, user_id: i64, password_hash: &str) -> Res
 
 /// Removes the password and the TOTP secret, and keeps the username. Only for
 /// accounts that sign in through OpenID Connect, which the database checks.
-pub async fn remove_password(pool: &Pool, user_id: i64) -> Result<()> {
+pub async fn remove_password(pool: &Pool, user_id: Uuid) -> Result<()> {
     diesel::update(users::table.find(user_id))
         .set((users::password_hash.eq(None::<String>), no_totp()))
         .execute(&mut pool.get().await?)
@@ -180,7 +182,7 @@ pub async fn remove_password(pool: &Pool, user_id: i64) -> Result<()> {
 /// account must have a password, which the database checks.
 pub async fn set_new_totp(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     ciphertext: &[u8],
     nonce: &[u8],
 ) -> Result<bool> {
@@ -199,7 +201,7 @@ pub async fn set_new_totp(
 /// `ciphertext`, because another setup replaced it, or codes are needed already.
 pub async fn confirm_totp(
     pool: &Pool,
-    user_id: i64,
+    user_id: Uuid,
     ciphertext: &[u8],
     confirmed_step: i64,
 ) -> Result<bool> {
@@ -219,7 +221,7 @@ pub async fn confirm_totp(
 }
 
 /// Removes the TOTP secret, so that signing in needs no code.
-pub async fn remove_totp(pool: &Pool, user_id: i64) -> Result<()> {
+pub async fn remove_totp(pool: &Pool, user_id: Uuid) -> Result<()> {
     diesel::update(users::table.find(user_id))
         .set(no_totp())
         .execute(&mut pool.get().await?)
@@ -245,7 +247,7 @@ fn no_totp() -> (
 
 /// Marks a TOTP time step as used. False if it or a later one was used before,
 /// so that a code cannot sign in twice, even from two requests at once.
-pub async fn use_totp_step(pool: &Pool, user_id: i64, step: i64) -> Result<bool> {
+pub async fn use_totp_step(pool: &Pool, user_id: Uuid, step: i64) -> Result<bool> {
     let updated = diesel::update(
         users::table.find(user_id).filter(
             users::totp_last_step
@@ -260,7 +262,7 @@ pub async fn use_totp_step(pool: &Pool, user_id: i64, step: i64) -> Result<bool>
 }
 
 /// The status of the account's last finished sync.
-pub async fn last_sync(pool: &Pool, user_id: i64) -> Result<Option<Value>> {
+pub async fn last_sync(pool: &Pool, user_id: Uuid) -> Result<Option<Value>> {
     Ok(users::table
         .find(user_id)
         .select(users::last_sync)
@@ -268,7 +270,7 @@ pub async fn last_sync(pool: &Pool, user_id: i64) -> Result<Option<Value>> {
         .await?)
 }
 
-pub async fn save_last_sync(pool: &Pool, user_id: i64, status: &Value) -> Result<()> {
+pub async fn save_last_sync(pool: &Pool, user_id: Uuid, status: &Value) -> Result<()> {
     diesel::update(users::table.find(user_id))
         .set(users::last_sync.eq(status))
         .execute(&mut pool.get().await?)
@@ -277,7 +279,7 @@ pub async fn save_last_sync(pool: &Pool, user_id: i64, status: &Value) -> Result
 }
 
 /// Deletes an account. Its activities, health data and sessions go with it.
-pub async fn delete_user(pool: &Pool, user_id: i64) -> Result<()> {
+pub async fn delete_user(pool: &Pool, user_id: Uuid) -> Result<()> {
     diesel::delete(users::table.find(user_id))
         .execute(&mut pool.get().await?)
         .await?;
@@ -293,7 +295,7 @@ pub async fn users_with_keys(pool: &Pool) -> Result<Vec<User>> {
         .await?)
 }
 
-pub async fn set_garmin_key(pool: &Pool, user_id: i64, sealed: Option<&[u8]>) -> Result<()> {
+pub async fn set_garmin_key(pool: &Pool, user_id: Uuid, sealed: Option<&[u8]>) -> Result<()> {
     diesel::update(users::table.find(user_id))
         .set(users::garmin_api_key.eq(sealed))
         .execute(&mut pool.get().await?)

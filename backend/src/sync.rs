@@ -37,7 +37,7 @@ pub async fn sync_all(
     pool: &Pool,
     files: &FileStore,
     client: &mut GarminClient,
-    user_id: i64,
+    user_id: Uuid,
     health: HealthRange,
     pause: Duration,
     on_progress: impl Fn(&Report),
@@ -62,7 +62,7 @@ pub async fn sync_activities(
     pool: &Pool,
     files: &FileStore,
     client: &mut GarminClient,
-    user_id: i64,
+    user_id: Uuid,
     pause: Duration,
     on_progress: impl Fn(&Report),
 ) -> Result<Report, GarminError> {
@@ -79,7 +79,7 @@ pub async fn sync_activities(
         activities.extend(page);
     }
     report.listed = activities.len();
-    tracing::info!(user_id, activities = report.listed, "listed activities");
+    tracing::info!(%user_id, activities = report.listed, "listed activities");
     database::skip_activities_without_images(pool, user_id).await?;
 
     let ids: Vec<i64> = activities.iter().map(|activity| activity.id).collect();
@@ -151,7 +151,7 @@ pub async fn resync_activity(
     pool: &Pool,
     files: &FileStore,
     client: &mut GarminClient,
-    user_id: i64,
+    user_id: Uuid,
     id: Uuid,
 ) -> Result<Option<()>, GarminError> {
     let Some(summary) = database::summary(pool, user_id, id).await? else {
