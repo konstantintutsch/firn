@@ -27,8 +27,8 @@ Are you interested in why I build this project, what motivates me to run it and 
   demand.
 - **Your data stays yours**: export everything as one ZIP, and import FIT, GPX,
   TCX or Apple Health files.
-- **Accounts** with a password, through OpenID Connect, or both. Each person
-  sees only their own data.
+- **Accounts** with a password, through OpenID Connect, or both, and optional
+  codes from an authenticator app. Each person sees only their own data.
 - English and German, metric and imperial units, light and dark themes, phone
   layouts and an installable app that opens offline.
 
@@ -154,8 +154,9 @@ Apple Health export.
 
 ## Data and privacy
 
-- Garmin keys are stored encrypted with `APP_SECRET` and never returned. Keep
-  `.env` private.
+- Garmin keys and the secrets of authenticator apps are stored encrypted with
+  `APP_SECRET`. Garmin keys are never returned. Keep `.env` private, and keep
+  `APP_SECRET` the same, or saved keys and secrets cannot be read.
 - Original files and photos are in `DATA_DIR`, everything else in Postgres.
 - Sessions last 30 days. Only a hash of each session token is stored.
 - Passwords are only stored as Argon2id hashes. Changing a password signs out
@@ -164,6 +165,10 @@ Apple Health export.
   provider's `preferred_username` and cannot be changed while OpenID Connect is
   set up. Other accounts change it under **Settings → Username**, with their
   password.
+- Accounts with a password can also ask for a code from an authenticator app
+  under **Settings → Two-factor authentication**. Each code signs in only once.
+  It does not apply to OpenID Connect, whose provider has its own. Removing the
+  password also removes it.
 - All data requires a session, and each account sees only its own data.
 - **Settings → Delete account** deletes all of an account's data in Firn. Data
   on Garmin Connect stays.
