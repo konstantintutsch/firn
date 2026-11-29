@@ -2,6 +2,7 @@
   "name": "firn-frontend",
   "version": "0.2.1",
   "private": true,
+  "homepage": "https://konstantintutsch.com/firn/",
   "repository": "https://github.com/konstantintutsch/firn",
   "type": "module",
   "scripts": {
