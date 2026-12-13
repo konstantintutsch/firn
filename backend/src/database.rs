@@ -14,6 +14,7 @@ pub mod schema;
 mod sessions;
 mod track_points;
 mod users;
+mod weather;
 
 pub use activities::*;
 pub use activity_images::*;
@@ -24,6 +25,7 @@ pub use routes::*;
 pub use sessions::*;
 pub use track_points::*;
 pub use users::*;
+pub use weather::*;
 
 pub type Pool = deadpool::Pool<AsyncPgConnection>;
 

@@ -131,6 +131,7 @@ const GERMAN = {
   races: "Wettkämpfe",
   Wind: "Wind",
   Humidity: "Luftfeuchtigkeit",
+  "Weather data": "Wetterdaten",
   Weather: "Wetter",
   "Heart rate sensor": "Herzfrequenzsensor",
   "Power meter": "Leistungsmesser",

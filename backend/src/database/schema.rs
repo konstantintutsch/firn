@@ -28,6 +28,8 @@ diesel::table! {
         weather -> Nullable<Jsonb>,
         training_effect_label -> Nullable<Text>,
         aerobic_training_effect -> Nullable<Float8>,
+        fetched_weather -> Nullable<Jsonb>,
+        weather_checked_at -> Nullable<Timestamptz>,
     }
 }
 

@@ -10,6 +10,7 @@ use firn::files::FileStore;
 use firn::garmin::DEFAULT_BASE_URL;
 use firn::secret::SecretBox;
 use firn::state::{AppState, GarminSettings};
+use firn::weather::{self, OpenMeteo};
 use firn::{backfill, database};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -59,6 +60,14 @@ struct Cli {
     /// Logs as JSON lines instead of text, for log collectors.
     #[arg(long, env = "LOG_JSON", default_value_t = false, action = clap::ArgAction::Set)]
     log_json: bool,
+    /// Fetches the weather of activities that Garmin lists none for from Open-Meteo,
+    /// which receives their start position, rounded to about a kilometer, and time.
+    #[arg(long, env = "WEATHER", default_value_t = true, action = clap::ArgAction::Set)]
+    weather: bool,
+    /// Pause between Open-Meteo requests in milliseconds. The default stays below
+    /// the 10,000 requests a day that Open-Meteo allows for free.
+    #[arg(long, env = "WEATHER_PAUSE_MS", default_value_t = 10_000)]
+    weather_pause_ms: u64,
     /// Syncs every account with a Garmin key every this many hours. 0 turns it off.
     #[arg(long, env = "SYNC_INTERVAL_HOURS", default_value_t = 0)]
     sync_interval_hours: u64,
@@ -140,6 +149,16 @@ async fn main() -> Result<()> {
         },
         Auth::new(cli.public_url, oidc, password, secret_box, access_keys),
     );
+
+    if cli.weather {
+        let client = OpenMeteo::new(weather::FORECAST_URL, weather::ARCHIVE_URL)?;
+        tokio::spawn(weather::run_queue(
+            state.pool().clone(),
+            client,
+            Duration::from_millis(cli.weather_pause_ms),
+            state.weather_queue(),
+        ));
+    }
 
     if cli.sync_interval_hours > 0 {
         let interval = Duration::from_secs(cli.sync_interval_hours * 3600);

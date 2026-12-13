@@ -59,7 +59,7 @@ function weatherIcon(conditions = "") {
 }
 
 /**
- * What Garmin listed about the weather: an icon with the temperature for the
+ * What Garmin or Open-Meteo listed about the weather: an icon with the temperature for the
  * top of the activity, and the conditions, wind and humidity as `[label, value]`
  * rows for its other metrics. `null` without any.
  */
@@ -79,6 +79,8 @@ export function weatherInfo(weather) {
     rows.push([t("Humidity"), `${number(0)(weather.relativeHumidity)} %`]);
   }
   if (!temperature && rows.length === 0) return null;
+  // Open-Meteo's data is licensed under CC BY 4.0, which asks to name it.
+  if (weather.source === "open-meteo") rows.push([t("Weather data"), "Open-Meteo"]);
   return { temperature, icon: weatherIcon(named ?? ""), title: named, rows };
 }
 

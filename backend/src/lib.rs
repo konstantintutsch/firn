@@ -15,4 +15,5 @@ pub mod sync;
 pub mod track;
 pub mod training_blocks;
 pub mod transfer;
+pub mod weather;
 pub mod wellness;
