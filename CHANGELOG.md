@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-13
 
 ### Added
 
@@ -12,11 +12,18 @@
 ### Changed
 
 - Open the Garmin key and the password from buttons in Settings, in dialogs.
-
 - Serve the frontend with Caddy instead of nginx.
 - Limit sign-ins in the backend instead of the frontend, still to 20 at once and 10 a minute after that for each client.
 - Authorize requests with access tokens that are valid for 15 minutes and need no database, signed with `APP_SECRET`. A refresh token, which the browser only sends to `/api/auth`, gets a new one at `POST /api/auth/refresh`. Signing out or changing the password ends sessions, but their access tokens work until they expire. Everyone has to sign in again once.
 - Give accounts random IDs (UUIDs) instead of numbers. `GET /api/me` returns the ID as a string.
+
+### Fixed
+
+- Only serve photos as known image types.
+- Fail the OpenID Connect sign-in when the username is taken.
+- Connect GPS gaps in the activity track.
+- Say who is signed in on the settings page, and show the Garmin key status where it matters.
+- Center the panel toggle's arrow on phones.
 
 ## 0.2.1 - 2026-11-10
 
