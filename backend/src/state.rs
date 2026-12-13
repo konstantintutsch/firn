@@ -10,6 +10,7 @@ use crate::authentication::Auth;
 use crate::database::{self, Pool};
 use crate::files::FileStore;
 use crate::models::{ActivityTrack, SyncStatus};
+use crate::weather::WeatherQueue;
 
 /// Accounts whose tracks stay in memory. More would be rare on one server.
 const MAX_CACHED_ACCOUNTS: usize = 32;
@@ -38,6 +39,8 @@ pub struct AppState {
     pub(crate) sync: Arc<Mutex<HashMap<Uuid, SyncStatus>>>,
     /// The running syncs by account, to cancel them.
     pub(crate) sync_tasks: Arc<Mutex<HashMap<Uuid, AbortHandle>>>,
+    /// Woken after a sync, so that new activities get their weather.
+    pub(crate) weather: WeatherQueue,
     /// By account. Loaded on the first request and again after a sync, because the
     /// heatmap walks every track on every request, which would be slow from the database.
     tracks: Arc<Mutex<HashMap<Uuid, CachedTracks>>>,
@@ -52,12 +55,17 @@ impl AppState {
             auth: Arc::new(auth),
             sync: Arc::default(),
             sync_tasks: Arc::default(),
+            weather: WeatherQueue::default(),
             tracks: Arc::default(),
         }
     }
 
     pub fn pool(&self) -> &Pool {
         &self.pool
+    }
+
+    pub fn weather_queue(&self) -> WeatherQueue {
+        self.weather.clone()
     }
 
     /// Stops the account's running sync. False if none runs.

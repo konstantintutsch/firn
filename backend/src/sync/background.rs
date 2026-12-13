@@ -98,6 +98,8 @@ async fn run_sync(state: AppState, user_id: Uuid, api_key: String) {
     state.sync_tasks.lock().unwrap().remove(&user_id);
     // Before the status changes, because that is what makes the page reload the map.
     state.forget_tracks(user_id);
+    // Also after a failed or cancelled sync, which may have saved some activities.
+    state.weather.wake();
 
     let saved = {
         let mut statuses = state.sync.lock().unwrap();
