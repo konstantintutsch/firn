@@ -368,18 +368,26 @@ export function setUpActivityDetail(map, { heatLayers, beforeLayer, legend, onCl
     applyColor();
   }
 
-  /** Each piece between two samples with a position, with every metric at its start. */
+  /**
+   * Each piece between two samples with a position, with every metric at its start.
+   * Samples without a position are skipped, so a gap in the GPS, as in a tunnel,
+   * becomes a straight line that shows the activity went through, like on the heatmap.
+   */
   function segments() {
     const positions = detail?.samples.position ?? [];
     const features = [];
-    for (let index = 0; index + 1 < positions.length; index++) {
-      const [from, to] = [positions[index], positions[index + 1]];
-      if (!from || !to) continue;
-      const properties = { index };
-      for (const { key, values } of metrics) {
-        if (values[index] != null) properties[key] = values[index];
+    let index = null;
+    for (let next = 0; next < positions.length; next++) {
+      if (!positions[next]) continue;
+      if (index != null) {
+        const properties = { index };
+        for (const { key, values } of metrics) {
+          if (values[index] != null) properties[key] = values[index];
+        }
+        const coordinates = [positions[index], positions[next]];
+        features.push({ type: "Feature", geometry: { type: "LineString", coordinates }, properties });
       }
-      features.push({ type: "Feature", geometry: { type: "LineString", coordinates: [from, to] }, properties });
+      index = next;
     }
     return { type: "FeatureCollection", features };
   }
