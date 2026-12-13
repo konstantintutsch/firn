@@ -1,10 +1,10 @@
 #!/usr/bin/env sh
 # Signs in a demo account, adds a made-up Garmin key and syncs the made-up data.
-# The session token is public, so it only works in this demo.
+# The refresh token is public, so it only works in this demo.
 set -eu
 cd "$(dirname "$0")"
 compose="docker compose -f docker-compose.yaml"
-token=demo-session-token
+token=demo-refresh-token
 url=http://localhost:8090
 
 $compose exec -T db psql -q -U firn firn <<SQL
@@ -16,8 +16,13 @@ SELECT sha256('$token'), id, now() + interval '30 days' FROM users WHERE oidc_su
 ON CONFLICT DO NOTHING;
 SQL
 
+# An access token from the session's refresh token, valid for 15 minutes.
+access=$(curl --fail --silent --show-error --request POST --output /dev/null --dump-header - \
+  --cookie "firn_refresh=$token" --header "X-Requested-With: firn" "$url/api/auth/refresh" |
+  sed -n 's/^[Ss]et-[Cc]ookie: firn_access=\([^;]*\).*/\1/p')
+
 request() {
-  curl --fail --silent --show-error --cookie "firn_session=$token" --header "X-Requested-With: firn" "$@"
+  curl --fail --silent --show-error --cookie "firn_access=$access" --header "X-Requested-With: firn" "$@"
 }
 request --request PUT --header "Content-Type: application/json" --data '{"api_key":"demo"}' "$url/api/me/garmin-key" >/dev/null
 request --request POST "$url/api/sync" >/dev/null
@@ -41,4 +46,4 @@ for activity in json.load(sys.stdin)["activities"]:
 ' | while IFS="$(printf '\t')" read -r id result; do
   request --request PUT --header "Content-Type: application/json" --data "$result" "$url/api/activities/$id/result"
 done
-echo "Open $url and set the cookie firn_session=$token, or use the screenshots recipe."
+echo "Open $url and set the cookie firn_refresh=$token with the path /api/auth, or use the screenshots recipe."

@@ -207,7 +207,8 @@ To serve it at another address, set `PUBLIC_URL` to it and `WEB_BIND` to
 
 The demo has its own database. `dev/demo/fake_garmin.py` stands in for Garmin
 and serves generated data. Open the demo with the cookie
-`firn_session=demo-session-token`, which `dev/demo/seed.sh` creates.
+`firn_refresh=demo-refresh-token` on the path `/api/auth`, which
+`dev/demo/seed.sh` creates.
 
 ### Trying it with a local Authelia
 

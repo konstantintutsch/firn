@@ -13,7 +13,10 @@ const browser = await chromium.launch({
 
 async function page(theme, viewport, deviceScaleFactor = 2) {
   const context = await browser.newContext({ viewport, deviceScaleFactor, colorScheme: theme });
-  await context.addCookies([{ name: "firn_session", value: "demo-session-token", url: BASE }]);
+  // The app gets an access token with it on its first request.
+  await context.addCookies([
+    { name: "firn_refresh", value: "demo-refresh-token", domain: "frontend", path: "/api/auth" },
+  ]);
   await context.addInitScript(() => {
     localStorage.setItem("language", "en");
     localStorage.removeItem("filters");
