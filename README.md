@@ -126,6 +126,8 @@ Set these in `.env`.
 | `DATA_DIR` | `/data` | Where original files and photos are kept. |
 | `HEALTH_HISTORY_DAYS` | `365` | How far back health data goes at least. |
 | `DOWNLOAD_PAUSE_MS` | `500` | Pause between Garmin requests. |
+| `WEATHER` | `true` | Fetches the weather of activities that Garmin lists none for from [Open-Meteo](https://open-meteo.com). |
+| `WEATHER_PAUSE_MS` | `10000` | Pause between Open-Meteo requests, to stay below its free limit of 10,000 a day. |
 | `API_DOCS` | `true` | Serves the API documentation at `/api/docs`. |
 | `LOG_JSON` | `false` | Logs JSON lines instead of text. |
 | `RUST_LOG` | `info` | How much the backend logs. |
@@ -158,6 +160,10 @@ Apple Health export.
   `APP_SECRET`. Garmin keys are never returned. Keep `.env` private, and keep
   `APP_SECRET` the same, or saved keys and secrets cannot be read.
 - Original files and photos are in `DATA_DIR`, everything else in Postgres.
+- Garmin's Personal API lists no weather, so Firn asks Open-Meteo for the
+  weather at the start of each activity with a GPS position. Open-Meteo receives
+  the start time and the start position, rounded to about a kilometer, one
+  activity at a time. Set `WEATHER=false` to turn this off.
 - Sessions last 30 days. Only a hash of each session token is stored.
 - Passwords are only stored as Argon2id hashes. Changing a password signs out
   the account's other sessions. Accounts that sign in through OpenID Connect

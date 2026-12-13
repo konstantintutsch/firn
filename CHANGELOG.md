@@ -7,6 +7,7 @@
 - Sign in with a username and a password, stored as an Argon2id hash. Firn works without OpenID Connect, and with it both ways to sign in work side by side. Accounts that sign in through OpenID Connect can add a password in Settings, with the provider's username.
 - Two-factor authentication for signing in with a password, with codes from an authenticator app (TOTP). Turn it on in Settings. The secret is stored encrypted with `APP_SECRET`.
 - `PASSWORD_AUTH` turns passwords off when OpenID Connect is set up, and `PASSWORD_SIGNUP` stops new accounts with a password.
+- Weather from Open-Meteo for activities with a GPS start, since Garmin's Personal API lists none. A queue asks for one activity at a time, every 10 seconds by default (`WEATHER_PAUSE_MS`), and wakes after each sync. `WEATHER=false` turns it off.
 
 ### Changed
 
