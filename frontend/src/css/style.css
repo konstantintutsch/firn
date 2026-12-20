@@ -2002,6 +2002,7 @@ a.chart-tooltip-row:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 
 .date-picker {

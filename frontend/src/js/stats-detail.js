@@ -120,8 +120,10 @@ if ((!activityMetric && !healthChart) || !/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")
   noteElement.hidden = !(activityMetric && filters.size > 0);
   for (const button of periodButtons) {
     button.addEventListener("click", () => {
+      const from = period;
       period = button.dataset.period;
-      show(anchor);
+      // A day out of a longer period is its newest one that has begun.
+      show(period === "day" && from !== "day" ? Math.min(last, parseDay(localDay(Date.now()))) : anchor);
     });
   }
   previousButton.addEventListener("click", () => move(-1));

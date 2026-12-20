@@ -92,6 +92,7 @@ export const HEALTH_CHARTS = [
       ["moderate_intensity_minutes", "Moderate"],
       ["vigorous_intensity_minutes", "Vigorous"],
     ],
+    detail: "intensity",
   },
   {
     title: "Floors",
