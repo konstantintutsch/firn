@@ -1,6 +1,7 @@
 /**
- * Small SVG charts: lines over days and columns over buckets, with a hover
- * tooltip and a table of the values. Colors come from the --series-* tokens.
+ * Small SVG charts: lines over days, columns over buckets and a donut of
+ * shares, with a hover tooltip and a table of the values. Colors come from the
+ * --series-* tokens.
  */
 
 import { html, svgElement } from "/js/format.js";
@@ -11,6 +12,10 @@ const MARGIN = { top: 10, right: 12, bottom: 24, left: 44 };
 const MAX_COLUMN_WIDTH = 24;
 const COLUMN_GAP = 2;
 const RADIUS = 4;
+const DONUT_SIZE = 180;
+const DONUT_WIDTH = 22;
+/** The gap between the segments of a donut, along its ring. */
+const DONUT_GAP = 3;
 const DAY_MS = 86_400_000;
 /** Points further apart than this are not joined by a line. */
 const MAX_LINE_GAP_MS = 2 * DAY_MS;
@@ -21,8 +26,6 @@ addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => charts.forEach((chart) => chart.draw()), 150);
 });
-
-
 
 /** Round tick values that cover `min` to `max`. */
 export function niceTicks(min, max, count = 4) {
@@ -105,14 +108,35 @@ export function chart(container, options) {
     }
     container.append(legend);
   }
+  addPlot(state);
+  if (options.table !== false) container.append(dataTable(state));
+  charts.add(state);
+  state.draw();
+}
+
+/** The area that a chart draws into, with its tooltip. */
+function addPlot(state) {
   state.plot = html("div", "chart-plot");
   state.tooltip = html("div", "chart-tooltip");
   state.tooltip.hidden = true;
   state.plot.append(state.tooltip);
-  container.append(state.plot);
-  if (options.table !== false) container.append(dataTable(state));
-  charts.add(state);
-  state.draw();
+  state.container.append(state.plot);
+}
+
+/** A new SVG of the plot's width, or `null` while the plot has no width. */
+function plotSvg({ plot, label }) {
+  const width = plot.clientWidth;
+  if (width === 0) return null;
+  plot.querySelector("svg")?.remove();
+  const svg = svgElement("svg", {
+    width,
+    height: HEIGHT,
+    viewBox: `0 0 ${width} ${HEIGHT}`,
+    role: "img",
+    "aria-label": label ?? "",
+  });
+  plot.prepend(svg);
+  return svg;
 }
 
 /** Forgets charts that are no longer on the page. */
@@ -171,26 +195,19 @@ function lineRows(series) {
 }
 
 function draw(state) {
-  const { plot, kind } = state;
-  const width = plot.clientWidth;
-  if (width === 0) return;
-  plot.querySelector("svg")?.remove();
-  const svg = svgElement("svg", {
-    width,
-    height: HEIGHT,
-    viewBox: `0 0 ${width} ${HEIGHT}`,
-    role: "img",
-    "aria-label": state.label ?? "",
-  });
-  plot.prepend(svg);
-  const inner = {
+  const svg = plotSvg(state);
+  if (!svg) return;
+  if (state.kind === "line") drawLines(state, svg, innerArea(svg));
+  else drawColumns(state, svg, innerArea(svg));
+}
+
+function innerArea(svg) {
+  return {
     left: MARGIN.left,
-    right: width - MARGIN.right,
+    right: Number(svg.getAttribute("width")) - MARGIN.right,
     top: MARGIN.top,
     bottom: HEIGHT - MARGIN.bottom,
   };
-  if (kind === "line") drawLines(state, svg, inner);
-  else drawColumns(state, svg, inner);
 }
 
 function drawYAxis(svg, inner, ticks, y, format) {
@@ -437,6 +454,98 @@ function hover(state, svg, show, hide) {
   svg.addEventListener("pointermove", move);
   svg.addEventListener("pointerdown", move);
   svg.addEventListener("pointerleave", leave);
+}
+
+/**
+ * A ring of shares with a figure in its middle, and a legend of the amounts.
+ * Pointing at a segment or its legend row sets it apart and shows its share in the middle.
+ *
+ * - `items`: [{ name, slot, value, text }], where `text` is the value as text.
+ * - `center`: { value, label }, the figure in the middle and what it is.
+ */
+export function donut(container, { items, center, label }) {
+  container.replaceChildren();
+  container.classList.add("donut");
+  const sum = items.reduce((total, { value }) => total + value, 0);
+  const radius = (DONUT_SIZE - DONUT_WIDTH) / 2;
+  const ring = 2 * Math.PI * radius;
+  const middle = DONUT_SIZE / 2;
+  const share = (value) => (sum > 0 ? value / sum : 0);
+  const percent = (value) => `${Math.round(share(value) * 100).toLocaleString(language)} %`;
+  const svg = svgElement("svg", {
+    width: DONUT_SIZE,
+    height: DONUT_SIZE,
+    viewBox: `0 0 ${DONUT_SIZE} ${DONUT_SIZE}`,
+    role: "img",
+    "aria-label": [label, `${center.label}: ${center.value}`, ...items.map(({ name, text, value }) => `${name}: ${text}, ${percent(value)}`)]
+      .filter(Boolean)
+      .join(". "),
+  });
+  svgElement("circle", { cx: middle, cy: middle, r: radius, class: "donut-track", "stroke-width": DONUT_WIDTH }, svg);
+  const shown = items.filter(({ value }) => value > 0);
+  // A single segment closes the ring, without a gap.
+  const gap = shown.length > 1 ? DONUT_GAP : 0;
+  let offset = 0;
+  const segments = new Map();
+  for (const item of shown) {
+    const { slot, value } = item;
+    const arc = share(value) * ring;
+    const segment = svgElement("circle", {
+      cx: middle,
+      cy: middle,
+      r: radius,
+      fill: "none",
+      stroke: `var(--series-${slot})`,
+      "stroke-width": DONUT_WIDTH,
+      "stroke-dasharray": `${Math.max(0, arc - gap)} ${ring}`,
+      "stroke-dashoffset": -offset,
+      // Starts at the top and goes clockwise.
+      transform: `rotate(-90 ${middle} ${middle})`,
+      class: "donut-segment",
+    }, svg);
+    segments.set(item, segment);
+    offset += arc;
+  }
+  const figure = svgElement("text", { x: middle, y: middle, class: "donut-value", "text-anchor": "middle", "dominant-baseline": "middle" }, svg);
+  figure.textContent = center.value;
+  const caption = svgElement("text", { x: middle, y: middle + 24, class: "donut-label", "text-anchor": "middle", "dominant-baseline": "middle" }, svg);
+  caption.textContent = center.label;
+
+  const legend = html("div", "donut-legend");
+  const rows = new Map();
+  for (const item of items) {
+    const { name, slot, value, text } = item;
+    const swatch = html("span", "chart-swatch");
+    swatch.style.background = `var(--series-${slot})`;
+    const nameCell = html("span", "donut-legend-name");
+    nameCell.append(swatch, name);
+    const row = html("div", "donut-legend-row");
+    row.append(nameCell, html("span", "donut-legend-value", text), html("span", "donut-legend-share muted", percent(value)));
+    legend.append(row);
+    rows.set(item, row);
+  }
+
+  const plot = html("div", "chart-plot donut-plot");
+  plot.append(svg);
+  container.append(plot, legend);
+
+  /** Sets `item` apart from the others, with its share in the middle of the ring, or shows them all again. */
+  const highlight = (item) => {
+    container.classList.toggle("donut-pointing", item != null);
+    for (const [each, segment] of segments) segment.classList.toggle("donut-current", each === item);
+    for (const [each, row] of rows) row.classList.toggle("donut-current", each === item);
+    figure.textContent = item ? percent(item.value) : center.value;
+    caption.textContent = item ? `${item.name} · ${item.text}` : center.label;
+  };
+  const point = (event) => highlight([...segments].find(([, segment]) => segment === event.target)?.[0]);
+  svg.addEventListener("pointermove", point);
+  svg.addEventListener("pointerdown", point);
+  svg.addEventListener("pointerleave", () => highlight(null));
+  for (const [item, row] of rows) {
+    if (!segments.has(item)) continue;
+    row.addEventListener("pointerenter", () => highlight(item));
+    row.addEventListener("pointerleave", () => highlight(null));
+  }
 }
 
 /** Horizontal bars with the value at each tip, for a few named amounts. */
