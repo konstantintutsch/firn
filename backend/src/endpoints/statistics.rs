@@ -72,7 +72,9 @@ pub(super) async fn activity_statistics(
                 ActivityStatistic {
                     day: record
                         .started_local
+                        .as_deref()
                         .and_then(|local| local.get(..10).map(str::to_owned)),
+                    started_local: record.started_local,
                     moving_duration_s: number(summary, "movingDuration"),
                     elevation_gain_m: number(summary, "elevationGain"),
                     average_heart_rate: number(summary, "averageHR"),

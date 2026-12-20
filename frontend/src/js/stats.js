@@ -3,11 +3,22 @@ import { duration, number, pace, raceDistanceName, svgElement, unit } from "/js/
 import { language } from "/js/i18n.js";
 import { requireAccount, setUpSync, t, typeName } from "/js/account.js";
 import { localDay, setUpFilters } from "/js/filters.js";
+import {
+  ACTIVITY_METRICS,
+  DAY_MS,
+  HEALTH_CHARTS,
+  activitySeries,
+  card,
+  detailLink,
+  hours,
+  intoBuckets,
+  makeBuckets,
+  parseDay,
+  tiles,
+  withTimes,
+} from "/js/statistics.js";
 import { distanceUnit, elevationUnit, toDistance, toElevation } from "/js/units.js";
 
-const DAY_MS = 86_400_000;
-/** Activity types that get their own color in the distance chart. The rest are "Other". */
-const MAX_TYPES = 3;
 const MAX_TYPE_BARS = 8;
 
 const statusElement = document.querySelector("#statistics-status");
@@ -15,121 +26,6 @@ const activitySection = document.querySelector("#activity-section");
 const healthSection = document.querySelector("#health-section");
 const healthNote = document.querySelector("#health-note");
 const rangeButtons = [...document.querySelectorAll(".range-picker button")];
-
-const hours = (value) => {
-  const minutes = Math.round(value * 60);
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")} h`;
-};
-
-/** The health charts, each shown only if Garmin had data for one of its metrics. */
-const HEALTH_CHARTS = [
-  {
-    title: "Sleep",
-    subtitle: "Per night, by stage",
-    kind: "columns",
-    stacked: true,
-    format: hours,
-    metrics: [
-      ["deep_sleep_h", "Deep"],
-      ["light_sleep_h", "Light"],
-      ["rem_sleep_h", "REM"],
-      ["awake_h", "Awake"],
-    ],
-  },
-  { title: "Sleep score", kind: "line", format: number(), metrics: [["sleep_score", "Score"]] },
-  {
-    title: "Heart rate variability",
-    subtitle: "Overnight average, in ms",
-    kind: "line",
-    format: unit(0, "ms"),
-    metrics: [
-      ["hrv", "Last night"],
-      ["hrv_weekly", "7-day average"],
-    ],
-  },
-  {
-    title: "Resting heart rate",
-    kind: "line",
-    format: unit(0, "bpm"),
-    metrics: [
-      ["resting_heart_rate", "Resting"],
-      ["resting_heart_rate_7d", "7-day average"],
-    ],
-  },
-  {
-    title: "Stress",
-    subtitle: "Daily average, from 0 to 100",
-    kind: "line",
-    format: number(),
-    metrics: [["stress", "Stress"]],
-  },
-  {
-    title: "Body Battery",
-    kind: "line",
-    format: number(),
-    metrics: [
-      ["body_battery_high", "Highest"],
-      ["body_battery_low", "Lowest"],
-    ],
-  },
-  { title: "Steps", subtitle: "Per day", kind: "columns", format: number(), metrics: [["steps", "Steps"]] },
-  {
-    title: "Intensity minutes",
-    subtitle: "Total per period",
-    kind: "columns",
-    stacked: true,
-    sum: true,
-    format: unit(0, "min"),
-    metrics: [
-      ["moderate_intensity_minutes", "Moderate"],
-      ["vigorous_intensity_minutes", "Vigorous"],
-    ],
-  },
-  {
-    title: "Floors",
-    subtitle: "Per day",
-    kind: "columns",
-    format: number(),
-    metrics: [
-      ["floors", "Climbed"],
-      ["floors_descended", "Descended"],
-    ],
-  },
-  {
-    title: "Calories",
-    subtitle: "Per day",
-    kind: "columns",
-    format: unit(0, "kcal"),
-    metrics: [["calories", "Total"]],
-  },
-  { title: "Weight", kind: "line", format: unit(1, "kg"), metrics: [["weight_kg", "Weight"]] },
-  { title: "Body fat", kind: "line", format: unit(1, "%"), metrics: [["body_fat_percent", "Body fat"]] },
-  {
-    title: "Blood oxygen",
-    kind: "line",
-    format: unit(0, "%"),
-    metrics: [
-      ["spo2", "Average"],
-      ["lowest_spo2", "Lowest"],
-    ],
-  },
-  {
-    title: "Respiration",
-    subtitle: "Breaths per minute while awake",
-    kind: "line",
-    format: unit(1, "brpm"),
-    metrics: [["respiration", "Awake"]],
-  },
-  {
-    title: "Fitness age",
-    kind: "line",
-    format: unit(1, "years"),
-    metrics: [
-      ["fitness_age", "Fitness age"],
-      ["chronological_age", "Age"],
-    ],
-  },
-];
 
 await requireAccount();
 
@@ -146,11 +42,6 @@ setUpSync(() => {
 });
 filters.loadTypes();
 load();
-
-function parseDay(text) {
-  const [year, month, day] = text.split("-").map(Number);
-  return new Date(year, month - 1, day).getTime();
-}
 
 async function load() {
   const query = filters.query();
@@ -198,7 +89,7 @@ async function load() {
       : activities.length === 0 && !hasHealth
         ? t("Nothing saved for this period. Select Sync to save your data from Garmin.")
         : "";
-  renderActivities(activities, buckets, metrics);
+  renderActivities(activities, buckets, metrics, query);
   renderHealth(metrics, buckets);
 }
 
@@ -213,99 +104,6 @@ function earliest(activities, metrics) {
   return days.length === 0 ? Date.now() : first;
 }
 
-/** Days for a month, weeks for half a year, and months beyond. */
-function makeBuckets(first, last) {
-  const span = (last - first) / DAY_MS;
-  const size = span <= 45 ? "day" : span <= 200 ? "week" : "month";
-  const start = new Date(first);
-  if (size === "week") start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  if (size === "month") start.setDate(1);
-  const buckets = [];
-  for (const date = start; date.getTime() <= last; ) {
-    const time = date.getTime();
-    if (size === "day") {
-      buckets.push({
-        time,
-        label: date.toLocaleDateString(language, { weekday: "short", day: "numeric", month: "short" }),
-        short: date.toLocaleDateString(language, { day: "numeric", month: "short" }),
-      });
-      date.setDate(date.getDate() + 1);
-    } else if (size === "week") {
-      const short = date.toLocaleDateString(language, { day: "numeric", month: "short" });
-      buckets.push({ time, label: t("Week of {day}, {year}", { day: short, year: date.getFullYear() }), short });
-      date.setDate(date.getDate() + 7);
-    } else {
-      buckets.push({
-        time,
-        label: date.toLocaleDateString(language, { month: "long", year: "numeric" }),
-        short: date.toLocaleDateString(language, { month: "short", year: "2-digit" }),
-      });
-      date.setMonth(date.getMonth() + 1);
-    }
-  }
-  buckets.size = size;
-  return buckets;
-}
-
-/** The last bucket that starts at or before `time`, or -1. A binary search, since it runs once per value. */
-function bucketIndex(buckets, time) {
-  let low = 0;
-  let high = buckets.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (buckets[middle].time <= time) low = middle + 1;
-    else high = middle;
-  }
-  return low - 1;
-}
-
-/** Sums or averages `[time, value]` pairs into the buckets. */
-function intoBuckets(buckets, points, sum) {
-  const totals = new Array(buckets.length).fill(0);
-  const counts = new Array(buckets.length).fill(0);
-  for (const [time, value] of points) {
-    const index = bucketIndex(buckets, time);
-    if (index < 0) continue;
-    totals[index] += value;
-    counts[index] += 1;
-  }
-  return totals.map((total, index) => (counts[index] === 0 ? null : sum ? total : total / counts[index]));
-}
-
-function card(container, title, subtitle) {
-  const element = document.createElement("article");
-  element.className = "card";
-  const heading = document.createElement("h3");
-  heading.textContent = t(title);
-  element.append(heading);
-  if (subtitle) {
-    const text = document.createElement("p");
-    text.className = "muted";
-    text.textContent = t(subtitle);
-    element.append(text);
-  }
-  const body = document.createElement("div");
-  element.append(body);
-  container.append(element);
-  return body;
-}
-
-function tiles(container, items) {
-  container.replaceChildren(
-    ...items.map(([label, value]) => {
-      const tile = document.createElement("div");
-      tile.className = "tile";
-      const name = document.createElement("span");
-      name.className = "muted";
-      name.textContent = t(label);
-      const figure = document.createElement("strong");
-      figure.textContent = value;
-      tile.append(name, figure);
-      return tile;
-    }),
-  );
-}
-
 const sum = (items, key) => items.reduce((total, item) => total + (item[key] ?? 0), 0);
 
 function averagePerDay(points) {
@@ -317,14 +115,14 @@ function averagePerDay(points) {
   return [...days.entries()].sort((a, b) => a[0] - b[0]).map(([time, [total, count]]) => [time, total / count]);
 }
 
-function renderActivities(activities, buckets, metrics) {
+function renderActivities(activities, buckets, metrics, query) {
   const container = document.querySelector("#activity-charts");
   forgetCharts(container);
   container.replaceChildren();
   activitySection.hidden = activities.length === 0;
   if (activities.length === 0) return;
 
-  const dated = activities.filter(({ day }) => day).map((activity) => ({ ...activity, time: parseDay(activity.day) }));
+  const dated = withTimes(activities);
   tiles(document.querySelector("#activity-tiles"), [
     ["Activities", activities.length.toLocaleString(language)],
     ["Distance", `${number()(toDistance(sum(activities, "distance_m")))} ${distanceUnit}`],
@@ -340,58 +138,29 @@ function renderActivities(activities, buckets, metrics) {
   yearOverYear(container, dated);
   const byType = new Map();
   for (const activity of dated) {
-    const entry = byType.get(activity.activity_type) ?? { distance: 0, duration: 0, count: 0 };
-    entry.distance += activity.distance_m ?? 0;
+    const entry = byType.get(activity.activity_type) ?? { duration: 0, count: 0 };
     entry.duration += activity.duration_s ?? 0;
     entry.count += 1;
     byType.set(activity.activity_type, entry);
   }
 
-  // Colors follow the type: the types with the most distance in the period, in a fixed order.
-  const topTypes = [...byType.entries()]
-    .filter(([, { distance }]) => distance > 0)
-    .sort((a, b) => b[1].distance - a[1].distance)
-    .slice(0, MAX_TYPES)
-    .map(([type]) => type);
-  const distanceSeries = topTypes.map((type, index) => ({
-    name: typeName(type),
-    slot: index + 1,
-    values: intoBuckets(
-      buckets,
-      dated.filter((activity) => activity.activity_type === type).map((activity) => [activity.time, toDistance(activity.distance_m ?? 0)]),
-      true,
-    ),
-  }));
-  const others = dated.filter((activity) => !topTypes.includes(activity.activity_type) && activity.distance_m);
-  if (others.length > 0) {
-    distanceSeries.push({
-      name: t("Other"),
-      slot: topTypes.length + 1,
-      values: intoBuckets(buckets, others.map((activity) => [activity.time, toDistance(activity.distance_m)]), true),
-    });
-  }
-  if (distanceSeries.length > 0) {
-    chart(card(container, "Distance", t("Per {size}, by activity type", { size: t(buckets.size) })), {
+  /** A column chart of an activity metric, whose columns open their detail page. */
+  const columns = (key, subtitle, label, stacked = false) => {
+    const metric = ACTIVITY_METRICS[key];
+    const series = activitySeries(metric, dated, buckets);
+    if (series.length === 0) return;
+    chart(card(container, metric.title, t(subtitle, { size: t(buckets.size) })), {
       kind: "columns",
-      stacked: true,
+      stacked,
       buckets,
-      series: distanceSeries,
-      format: unit(1, distanceUnit),
-      label: t("Distance per period by activity type"),
+      series,
+      format: metric.format,
+      label: t(label),
+      link: (bucket) => detailLink(key, bucket, buckets.size, query),
     });
-  }
-
-  chart(card(container, "Training time", t("Per {size}", { size: t(buckets.size) })), {
-    kind: "columns",
-    buckets,
-    series: [{
-      name: t("Time"),
-      slot: 1,
-      values: intoBuckets(buckets, dated.map((activity) => [activity.time, (activity.duration_s ?? 0) / 3600]), true),
-    }],
-    format: hours,
-    label: t("Training time per period"),
-  });
+  };
+  columns("distance", "Per {size}, by activity type", "Distance per period by activity type", true);
+  columns("time", "Per {size}", "Training time per period");
 
   const typeBars = [...byType.entries()]
     .sort((a, b) => b[1].duration - a[1].duration)
@@ -442,16 +211,7 @@ function renderActivities(activities, buckets, metrics) {
     });
   }
 
-  const loads = dated.filter((activity) => activity.training_load != null);
-  if (loads.length > 0) {
-    chart(card(container, "Training load", t("Total per {size}", { size: t(buckets.size) })), {
-      kind: "columns",
-      buckets,
-      series: [{ name: t("Load"), slot: 1, values: intoBuckets(buckets, loads.map((activity) => [activity.time, activity.training_load]), true) }],
-      format: number(),
-      label: t("Training load per period"),
-    });
-  }
+  columns("load", "Total per {size}", "Training load per period");
 }
 
 function lineFromActivities(container, activities, key, title, subtitle, format) {
@@ -517,6 +277,7 @@ function renderHealth(metrics, buckets) {
       series: chartSeries,
       format: definition.format,
       label: t(definition.title),
+      link: definition.detail && ((bucket) => detailLink(definition.detail, bucket, buckets.size)),
     });
   }
   if (container.childElementCount === 0) healthSection.hidden = true;

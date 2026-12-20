@@ -515,6 +515,35 @@ const GERMAN = {
   years: "Jahre",
   "Show values": "Werte zeigen",
   Day: "Tag",
+
+  // Detail page of a chart
+  "This chart has no detail page.": "Dieses Diagramm hat keine Detailseite.",
+  "Only the activities that match the filters of the statistics.":
+    "Nur die Aktivitäten, die zu den Filtern der Statistik passen.",
+  "Previous period": "Voriger Zeitraum",
+  "Choose a period": "Zeitraum wählen",
+  Previous: "Zurück",
+  Next: "Weiter",
+  "Next period": "Nächster Zeitraum",
+  Week: "Woche",
+  Month: "Monat",
+  Year: "Jahr",
+  year: "Jahr",
+  Values: "Werte",
+  Start: "Start",
+  Value: "Wert",
+  Amount: "Menge",
+  "Average per {size}": "Durchschnitt pro {size}",
+  "Average per day, per {size}": "Tagesdurchschnitt, pro {size}",
+  "{name}, total": "{name}, gesamt",
+  "{name}, average per day": "{name}, Tagesdurchschnitt",
+  "No activities in this period.": "Keine Aktivitäten in diesem Zeitraum.",
+  "No activities on this day.": "Keine Aktivitäten an diesem Tag.",
+  "Nothing saved for this day.": "Für diesen Tag ist nichts gespeichert.",
+  "Added up over the day": "Über den Tag aufsummiert",
+  "Each activity of the day": "Jede Aktivität des Tages",
+  "Garmin saves this value once a day, so there is nothing to show within the day.":
+    "Garmin speichert diesen Wert einmal am Tag, daher gibt es innerhalb des Tages nichts zu zeigen.",
 };
 
 /** Garmin's activity types, for those that read differently in German than in English. */
