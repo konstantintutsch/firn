@@ -649,6 +649,26 @@ def sleep_record(day):
     }
 
 
+# The demo's nights are in Central European Time.
+SLEEP_OFFSET = timedelta(hours=1)
+
+
+def daily_sleep(day):
+    """A night like Garmin's daily sleep: its totals, and when it began and ended."""
+    rng = random.Random(f"{SEED}-{day['calendarDate']}")
+    wake_day = date.fromisoformat(day["calendarDate"])
+    start = datetime.combine(wake_day - timedelta(days=1), time(22, 30)) + timedelta(minutes=rng.randint(0, 60))
+    end = start + timedelta(seconds=day["sleepTimeSeconds"] + day["awakeSleepSeconds"])
+    millis = lambda moment: round(moment.replace(tzinfo=timezone.utc).timestamp() * 1000)
+    return {
+        **sleep_record(day),
+        "sleepStartTimestampGMT": millis(start - SLEEP_OFFSET),
+        "sleepEndTimestampGMT": millis(end - SLEEP_OFFSET),
+        "sleepStartTimestampLocal": millis(start),
+        "sleepEndTimestampLocal": millis(end),
+    }
+
+
 def hrv_record(day):
     return {
         "calendarDate": day["calendarDate"],
@@ -726,7 +746,7 @@ def answer(path, query):
         ]}
     if path == "/sleep-service/sleep/dailySleep":
         day = HEALTH.get(one("date"))
-        return (200, {"dailySleepDTO": sleep_record(day)}) if day else (404, {})
+        return (200, daily_sleep(day)) if day else (404, {})
     if path.startswith("/hrv-service/hrv/"):
         day = HEALTH.get(parts[2])
         return (200, {"hrvSummary": hrv_record(day)}) if day else (404, {})

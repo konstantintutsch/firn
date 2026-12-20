@@ -14,16 +14,18 @@ use super::ApiError;
 use crate::authentication::CurrentUser;
 use crate::database;
 use crate::models::{
-    ActivityStatistic, ActivityStatistics, ErrorBody, Filter, FilterQuery, HealthStatistics,
-    RangeQuery,
+    ActivityStatistic, ActivityStatistics, DayQuery, ErrorBody, Filter, FilterQuery,
+    HealthStatistics, RangeQuery, SleepNight,
 };
 use crate::state::AppState;
 use crate::statistics::rolling_average;
+use crate::wellness::sleep_night;
 
 pub(super) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(activity_statistics))
         .routes(routes!(health_statistics))
+        .routes(routes!(sleep_statistics))
 }
 
 fn check_range(from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<(), ApiError> {
@@ -135,4 +137,25 @@ pub(super) async fn health_statistics(
         metrics.retain(|_, values| !values.is_empty());
     }
     Ok(Json(HealthStatistics { metrics }))
+}
+
+/// When the night that ended on a day began and ended, as Garmin recorded it.
+#[utoipa::path(
+    get,
+    path = "/api/statistics/sleep",
+    params(DayQuery),
+    responses(
+        (status = 200, body = SleepNight),
+        (status = 400, description = "Invalid day", body = ErrorBody),
+        (status = 401, description = "Not signed in", body = ErrorBody),
+    )
+)]
+pub(super) async fn sleep_statistics(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<DayQuery>,
+) -> Result<Json<SleepNight>, ApiError> {
+    let document =
+        database::document(&state.pool, user.id, "sleep", &query.day.to_string()).await?;
+    Ok(Json(document.as_ref().map(sleep_night).unwrap_or_default()))
 }
