@@ -1882,6 +1882,100 @@ a.chart-tooltip-row:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* Columns that open the detail page of their period. */
+.chart-linked {
+  cursor: pointer;
+}
+
+/* The detail page of one chart. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.back-link .icon {
+  width: 16px;
+  height: 16px;
+}
+
+#detail-title {
+  margin-bottom: 2px;
+}
+
+#detail-note {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+#detail-note[hidden] {
+  display: none;
+}
+
+.detail-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 8px 0 12px;
+}
+
+.detail-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#detail-period {
+  min-width: 10em;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-stepper .icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.detail-table-wrapper {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-table th,
+.detail-table td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--grid);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.detail-table .text {
+  text-align: left;
+}
+
+.detail-table th {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.detail-table tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
 .chart-data {
   margin-top: 6px;
   font-size: 12px;

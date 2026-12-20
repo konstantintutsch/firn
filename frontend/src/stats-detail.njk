@@ -1,0 +1,38 @@
+---
+permalink: /stats/detail/
+---
+<!doctype html>
+<html lang="en">
+  {%- set title = "Firn statistics" %}
+  {% include "head.njk" %}
+  <body class="page">
+    <header class="page-header">
+      {% include "header.njk" %}
+      <p id="sync-status" role="status"></p>
+    </header>
+    <main class="statistics">
+      <a class="back-link" href="/stats/">{% icon "previous" %}<span data-i18n>Statistics</span></a>
+      <h2 id="detail-title"></h2>
+      <p id="detail-note" class="muted" data-i18n hidden>Only the activities that match the filters of the statistics.</p>
+      <div class="detail-controls">
+        <div id="detail-periods" class="range-picker" role="group" aria-label="Period" data-i18n-attrs="aria-label">
+          <button class="panel-button" type="button" data-period="day" data-i18n>Day</button>
+          <button class="panel-button" type="button" data-period="week" data-i18n>Week</button>
+          <button class="panel-button" type="button" data-period="month" data-i18n>Month</button>
+          <button class="panel-button" type="button" data-period="year" data-i18n>Year</button>
+        </div>
+        <div class="detail-stepper">
+          <button id="detail-previous" class="icon-button" type="button" aria-label="Previous period" title="Previous period" data-i18n-attrs="aria-label title">{% icon "previous" %}</button>
+          <strong id="detail-period" aria-live="polite"></strong>
+          <button id="detail-next" class="icon-button" type="button" aria-label="Next period" title="Next period" data-i18n-attrs="aria-label title">{% icon "next" %}</button>
+        </div>
+      </div>
+      <p id="statistics-status" role="status"></p>
+      <div id="detail-tiles" class="tiles"></div>
+      <div id="detail-cards" class="cards"></div>
+    </main>
+    {% include "nav.njk" %}
+    {% include "account.njk" %}
+    <script type="module" src="/js/stats-detail.js"></script>
+  </body>
+</html>
