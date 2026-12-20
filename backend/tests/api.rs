@@ -921,6 +921,7 @@ async fn activity_statistics_include_activities_without_gps() {
         .find(|activity| activity["id"] == common::uuid(2).to_string())
         .unwrap();
     assert_eq!(gym["day"], "2026-04-02");
+    assert_eq!(gym["started_local"], "2026-04-02 18:00:00");
 
     let (_, april) = get(
         &pool,

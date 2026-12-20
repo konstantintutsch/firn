@@ -23,6 +23,8 @@ pub struct ActivityStatistic {
     pub activity_type: String,
     /// The local day it started.
     pub day: Option<String>,
+    /// The local time it started, like `2026-04-02 18:00:00`.
+    pub started_local: Option<String>,
     pub distance_m: Option<f64>,
     pub duration_s: Option<f64>,
     pub moving_duration_s: Option<f64>,
