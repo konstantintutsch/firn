@@ -378,8 +378,8 @@ function healthPeriod() {
     present.flatMap(({ key: name, name: label }) => {
       const values = data[name].map(([, value]) => value);
       return [
-        [tileLabel(label, "{name}, total"), format(total(values))],
-        [tileLabel(label, "{name}, average per day"), format(total(values) / values.length)],
+        [tileLabel(label, "{name}"), format(total(values))],
+        [tileLabel(label, "Ø {name}"), format(total(values) / values.length)],
       ];
     }),
   );
