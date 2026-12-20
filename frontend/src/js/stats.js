@@ -248,7 +248,7 @@ function renderHealth(metrics, buckets) {
     ["Stress", "stress", number()],
   ]
     .filter(([, key]) => series[key]?.length)
-    .map(([label, key, format]) => [t("{label}, average", { label: t(label) }), format(average(series[key]))]);
+    .map(([label, key, format]) => [t("Ø {name}", { name: t(label) }), format(average(series[key]))]);
   tiles(document.querySelector("#health-tiles"), tileItems);
 
   for (const definition of HEALTH_CHARTS) {

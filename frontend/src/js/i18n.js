@@ -472,7 +472,6 @@ const GERMAN = {
   "Training load": "Trainingsbelastung",
   Load: "Belastung",
   "Training load per period": "Trainingsbelastung pro Zeitraum",
-  "{label}, average": "{label}, Durchschnitt",
   "Resting heart rate": "Ruhepuls",
   HRV: "HFV",
   Sleep: "Schlaf",
