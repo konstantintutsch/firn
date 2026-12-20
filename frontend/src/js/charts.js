@@ -82,9 +82,14 @@ function fromFirstValue({ buckets, series, ...rest }) {
  * - `buckets`: for columns, [{ time, label }] in order.
  * - `stacked`: stack the columns of all series.
  * - `format`: turns a value into text.
+ * - `link`: for columns, the address a bucket's column opens, or nothing.
+ * - `times`: for lines, the `[start, end]` of the axis and a format for its
+ *   times, instead of days that fit the points.
+ * - `table`: `false` leaves out the table of the values.
+ * - `trim`: `false` keeps the empty columns before the first value.
  */
 export function chart(container, options) {
-  const state = { container, ...(options.kind === "columns" ? fromFirstValue(options) : options) };
+  const state = { container, ...(options.kind === "columns" && options.trim !== false ? fromFirstValue(options) : options) };
   state.draw = () => draw(state);
   container.replaceChildren();
   container.classList.add("chart");
@@ -104,7 +109,8 @@ export function chart(container, options) {
   state.tooltip = html("div", "chart-tooltip");
   state.tooltip.hidden = true;
   state.plot.append(state.tooltip);
-  container.append(state.plot, dataTable(state));
+  container.append(state.plot);
+  if (options.table !== false) container.append(dataTable(state));
   charts.add(state);
   state.draw();
 }
@@ -116,7 +122,7 @@ export function forgetCharts(root) {
   }
 }
 
-function dataTable({ kind, series, buckets, format }) {
+function dataTable({ kind, series, buckets, format, link }) {
   const details = html("details", "chart-data");
   details.append(html("summary", null, t("Show values")));
   details.addEventListener("toggle", () => {
@@ -130,12 +136,21 @@ function dataTable({ kind, series, buckets, format }) {
       bucket.label,
       series.map(({ values }) => values[index]),
     ]);
-    for (const [label, values] of rows) {
+    rows.forEach(([label, values], index) => {
       const row = html("tr");
-      row.append(html("td", null, label));
+      const href = kind === "columns" && link?.(buckets[index]);
+      if (href) {
+        const cell = html("td");
+        const anchor = html("a", null, label);
+        anchor.href = href;
+        cell.append(anchor);
+        row.append(cell);
+      } else {
+        row.append(html("td", null, label));
+      }
       for (const value of values) row.append(html("td", null, value == null ? "–" : format(value)));
       table.append(row);
-    }
+    });
     details.append(table);
   });
   return details;
@@ -203,26 +218,27 @@ function drawLines(state, svg, inner) {
   const all = series.flatMap(({ values }) => values);
   if (all.length === 0) return;
   const times = all.map(([time]) => time);
-  const [minTime, maxTime] = extent(times);
+  const [minTime, maxTime] = state.times?.range ?? extent(times);
   const ticks = niceTicks(...extent(all.map(([, value]) => value)));
   const [low, high] = [ticks[0], ticks.at(-1)];
-  const span = Math.max(maxTime - minTime, DAY_MS);
+  const span = state.times ? maxTime - minTime : Math.max(maxTime - minTime, DAY_MS);
   const x = (time) => inner.left + ((time - minTime) / span) * (inner.right - inner.left);
   const y = (value) => inner.bottom - ((value - low) / (high - low)) * (inner.bottom - inner.top);
 
   drawYAxis(svg, inner, ticks, y, format);
   const spanDays = span / DAY_MS;
   const labels = Math.max(2, Math.floor((inner.right - inner.left) / 90));
-  for (let index = 0; index < labels; index++) {
-    const time = minTime + (span * index) / (labels - 1);
+  const tickTimes = state.times ? hourTicks(minTime, maxTime, labels) : [];
+  for (let index = 0; index < labels && !state.times; index++) tickTimes.push(minTime + (span * index) / (labels - 1));
+  tickTimes.forEach((time, index) => {
     const label = svgElement("text", {
       x: x(time),
       y: HEIGHT - 6,
       class: "chart-tick",
-      "text-anchor": index === 0 ? "start" : index === labels - 1 ? "end" : "middle",
+      "text-anchor": index === 0 ? "start" : index === tickTimes.length - 1 ? "end" : "middle",
     }, svg);
-    label.textContent = shortDay(time, spanDays);
-  }
+    label.textContent = state.times ? state.times.format(time) : shortDay(time, spanDays);
+  });
 
   for (const { slot, values: points } of series) {
     // Breaks the line where days are missing, instead of drawing across gaps.
@@ -285,11 +301,22 @@ function drawLines(state, svg, inner) {
       dots[index].setAttribute("cy", y(value));
       rows.push({ name, slot, value: format(value) });
     });
-    return { x: cx, title: formatDay(time), rows };
+    return { x: cx, title: (state.times?.format ?? formatDay)(time), rows };
   }, () => {
     crosshair.setAttribute("visibility", "hidden");
     dots.forEach((dot) => dot.setAttribute("visibility", "hidden"));
   });
+}
+
+/** Times on the full hour from `start` to `end`, a few hours apart so that at most `count` fit. */
+function hourTicks(start, end, count) {
+  const hours = (end - start) / 3_600_000;
+  const step = [1, 2, 3, 4, 6, 12].find((each) => hours / each + 1 <= count) ?? 24;
+  const ticks = [];
+  for (const date = new Date(start); date.getTime() <= end; date.setHours(date.getHours() + step)) {
+    ticks.push(date.getTime());
+  }
+  return ticks;
 }
 
 function nearest(sorted, target) {
@@ -350,8 +377,19 @@ function drawColumns(state, svg, inner) {
 
   const highlight = svgElement("rect", { y: inner.top, height: inner.bottom - inner.top, width: band, class: "chart-highlight", visibility: "hidden" }, svg);
   svg.prepend(highlight);
+  const indexAt = (px) => Math.min(buckets.length - 1, Math.max(0, Math.floor((px - inner.left) / band)));
+  if (state.link) {
+    // A tap opens the column too, while a finger that slides along only shows the values.
+    svg.classList.add("chart-linked");
+    svg.addEventListener("click", (event) => {
+      const px = event.clientX - svg.getBoundingClientRect().left;
+      if (px < inner.left || px > inner.right) return;
+      const href = state.link(buckets[indexAt(px)]);
+      if (href) location.assign(href);
+    });
+  }
   hover(state, svg, (px) => {
-    const index = Math.min(buckets.length - 1, Math.max(0, Math.floor((px - inner.left) / band)));
+    const index = indexAt(px);
     highlight.setAttribute("x", inner.left + band * index);
     highlight.setAttribute("visibility", "visible");
     const rows = series
