@@ -15,7 +15,11 @@ export const hours = (value) => {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")} h`;
 };
 
-/** The health charts, each shown only if Garmin had data for one of its metrics. `detail` names its detail page. */
+/**
+ * The health charts, each shown only if Garmin had data for one of its metrics.
+ * `detail` names its detail page, and `totals: false` leaves out the totals there.
+ * `averages` are further metrics that its detail page shows the average of.
+ */
 export const HEALTH_CHARTS = [
   {
     title: "Sleep",
@@ -29,6 +33,9 @@ export const HEALTH_CHARTS = [
       ["rem_sleep_h", "REM"],
       ["awake_h", "Awake"],
     ],
+    detail: "sleep",
+    totals: false,
+    averages: [["sleep_h", "Asleep"]],
   },
   { title: "Sleep score", kind: "line", format: number(), metrics: [["sleep_score", "Score"]] },
   {

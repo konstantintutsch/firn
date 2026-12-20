@@ -543,6 +543,11 @@ const GERMAN = {
   "Each activity of the day": "Jede Aktivität des Tages",
   "Garmin saves this value once a day, so there is nothing to show within the day.":
     "Garmin speichert diesen Wert einmal am Tag, daher gibt es innerhalb des Tages nichts zu zeigen.",
+  Distribution: "Verteilung",
+  "Time in each stage": "Zeit in jeder Schlafphase",
+  Asleep: "Geschlafen",
+  "Fell asleep": "Eingeschlafen",
+  "Woke up": "Aufgewacht",
 };
 
 /** Garmin's activity types, for those that read differently in German than in English. */

@@ -2,11 +2,11 @@
  * The detail page of one statistics chart over a day, a week, a month or a
  * year, which can be switched and stepped through. A day shows its values over
  * the day, longer periods a column per day or month, with the exact numbers in
- * tables below.
+ * tables below. A night of sleep shows how long it spent in each stage.
  */
 
-import { chart, forgetCharts } from "/js/charts.js";
-import { html } from "/js/format.js";
+import { chart, donut, forgetCharts } from "/js/charts.js";
+import { html, number } from "/js/format.js";
 import { language } from "/js/i18n.js";
 import { requireAccount, setUpSync, t, typeName } from "/js/account.js";
 import { setUpDatePicker } from "/js/date-picker.js";
@@ -17,6 +17,7 @@ import {
   activitySeries,
   card,
   detailLink,
+  hours,
   intoBuckets,
   makeBuckets,
   parseDay,
@@ -59,6 +60,9 @@ let last = null;
 /** The day that switching periods keeps in view, so that a week, then its year, then a month comes back to that week's month. */
 let anchor = null;
 let data = null;
+/** For a night of sleep: when it began and ended, and its score or `null`. */
+let night = null;
+let score = null;
 let pending = null;
 
 /** The period of `size` that the day `time` lies in, as its first and last day. */
@@ -147,11 +151,18 @@ async function load() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       data = withTimes((await response.json()).activities);
     } else {
-      const response = await fetch(`/api/statistics/health?${range}`, { signal: request.signal });
+      const forNight = isSleepNight();
+      const [response, nightResponse] = await Promise.all([
+        fetch(`/api/statistics/health?${range}`, { signal: request.signal }),
+        forNight && fetch(`/api/statistics/sleep?${new URLSearchParams({ day: localDay(first) })}`, { signal: request.signal }),
+      ]);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (nightResponse && !nightResponse.ok) throw new Error(`HTTP ${nightResponse.status}`);
       const { metrics } = await response.json();
+      night = forNight ? await nightResponse.json() : null;
+      score = metrics.sleep_score?.[0]?.[1] ?? null;
       data = Object.fromEntries(
-        healthChart.metrics
+        [...healthChart.metrics, ...(healthChart.averages ?? [])]
           .filter(([name]) => metrics[name]?.length)
           .map(([name]) => [name, metrics[name].map(([day, value]) => [parseDay(day), value])]),
       );
@@ -171,6 +182,8 @@ function render() {
   if (activityMetric) {
     if (period === "day") activityDay();
     else activityPeriod();
+  } else if (isSleepNight()) {
+    sleepNight();
   } else if (period === "day") {
     healthDay();
   } else {
@@ -373,16 +386,18 @@ function healthPeriod() {
     return;
   }
   const { format } = healthChart;
-  tiles(
-    tilesElement,
-    present.flatMap(({ key: name, name: label }) => {
-      const values = data[name].map(([, value]) => value);
-      return [
-        [tileLabel(label, "{name}"), format(total(values))],
-        [tileLabel(label, "Ø {name}"), format(total(values) / values.length)],
-      ];
-    }),
-  );
+  const average = (name) => total(data[name].map(([, value]) => value)) / data[name].length;
+  tiles(tilesElement, [
+    // Metrics of their own that the chart leaves out, like the time asleep.
+    ...(healthChart.averages ?? [])
+      .filter(([name]) => data[name])
+      .map(([name, label]) => [t("Ø {name}", { name: t(label) }), format(average(name))]),
+    ...present.flatMap(({ key: name, name: label }) => [
+      // A total of some, like hours of sleep, means nothing.
+      ...(healthChart.totals === false ? [] : [[tileLabel(label, "{name}"), format(total(data[name].map(([, value]) => value)))]]),
+      [tileLabel(label, "Ø {name}"), format(average(name))],
+    ]),
+  ]);
   const buckets = periodBuckets();
   const series = present.map(({ key: name, name: label, slot }) => ({
     name: label,
@@ -430,4 +445,42 @@ function healthDay() {
     [t("Value"), t("Amount")],
     present.map(({ key: name, name: label }) => [label, format(total(data[name].map(([, value]) => value)))]),
   );
+}
+
+/** Whether the page shows a single night of sleep, which has its own view. */
+function isSleepNight() {
+  return healthChart?.detail === "sleep" && period === "day";
+}
+
+/**
+ * A night of sleep: a donut of the time in each stage with the sleep score in
+ * its middle. Garmin files the night under the day it ended on, and keeps no
+ * timeline of its stages.
+ */
+function sleepNight() {
+  // From the deepest stage around to awake, like the columns of the other periods stack.
+  const amounts = healthChart.metrics.map(([metric, label], index) => ({
+    name: t(label),
+    slot: index + 1,
+    awake: metric === "awake_h",
+    value: data[metric] ? total(data[metric].map(([, value]) => value)) : 0,
+  }));
+  if (total(amounts.map(({ value }) => value)) === 0) {
+    statusElement.textContent = t("Nothing saved for this day.");
+    return;
+  }
+  const asleep = total(amounts.filter(({ awake }) => !awake).map(({ value }) => value));
+  const bedtime = localTime(night?.start);
+  const wakeUp = localTime(night?.end);
+  tiles(tilesElement, [
+    ["Asleep", hours(asleep)],
+    ...(score == null ? [] : [["Sleep score", number()(score)]]),
+    ...(bedtime == null ? [] : [["Fell asleep", timeFormat.format(bedtime)]]),
+    ...(wakeUp == null ? [] : [["Woke up", timeFormat.format(wakeUp)]]),
+  ]);
+  donut(wideCard("Distribution", "Time in each stage"), {
+    items: amounts.map(({ name, slot, value }) => ({ name, slot, value, text: hours(value) })),
+    center: score == null ? { value: hours(asleep), label: t("Asleep") } : { value: number()(score), label: t("Sleep score") },
+    label: t("Distribution"),
+  });
 }
