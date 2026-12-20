@@ -9,6 +9,7 @@ import { chart, forgetCharts } from "/js/charts.js";
 import { html } from "/js/format.js";
 import { language } from "/js/i18n.js";
 import { requireAccount, setUpSync, t, typeName } from "/js/account.js";
+import { setUpDatePicker } from "/js/date-picker.js";
 import { localDay } from "/js/filters.js";
 import {
   ACTIVITY_METRICS,
@@ -36,6 +37,7 @@ const noteElement = document.querySelector("#detail-note");
 const periodButtons = [...document.querySelectorAll("#detail-periods button")];
 const previousButton = document.querySelector("#detail-previous");
 const nextButton = document.querySelector("#detail-next");
+const picker = setUpDatePicker(periodElement, document.querySelector("#detail-calendar"), { onPick: (time) => show(time) });
 const tilesElement = document.querySelector("#detail-tiles");
 const cardsElement = document.querySelector("#detail-cards");
 
@@ -97,6 +99,7 @@ function show(time) {
   history.replaceState(history.state, "", `${location.pathname}?${params}${location.hash}`);
   for (const button of periodButtons) button.setAttribute("aria-pressed", String(button.dataset.period === period));
   periodElement.textContent = periodName();
+  picker.update(period, first, last);
   // Nothing lies ahead of today.
   nextButton.disabled = step(period, first, 1) > Date.now();
   load();

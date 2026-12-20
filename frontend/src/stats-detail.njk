@@ -23,7 +23,10 @@ permalink: /stats/detail/
         </div>
         <div class="detail-stepper">
           <button id="detail-previous" class="icon-button" type="button" aria-label="Previous period" title="Previous period" data-i18n-attrs="aria-label title">{% icon "previous" %}</button>
-          <strong id="detail-period" aria-live="polite"></strong>
+          <div class="date-picker">
+            <button id="detail-period" class="date-picker-button" type="button" aria-live="polite"></button>
+            <div id="detail-calendar" class="date-picker-popup" role="dialog" aria-label="Choose a period" data-i18n-attrs="aria-label" hidden></div>
+          </div>
           <button id="detail-next" class="icon-button" type="button" aria-label="Next period" title="Next period" data-i18n-attrs="aria-label title">{% icon "next" %}</button>
         </div>
       </div>

@@ -521,6 +521,9 @@ const GERMAN = {
   "Only the activities that match the filters of the statistics.":
     "Nur die Aktivitäten, die zu den Filtern der Statistik passen.",
   "Previous period": "Voriger Zeitraum",
+  "Choose a period": "Zeitraum wählen",
+  Previous: "Zurück",
+  Next: "Weiter",
   "Next period": "Nächster Zeitraum",
   Week: "Woche",
   Month: "Monat",
