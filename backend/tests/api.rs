@@ -978,6 +978,38 @@ async fn health_statistics_group_values_by_metric() {
 }
 
 #[tokio::test]
+async fn sleep_statistics_give_the_times_of_the_night() {
+    let pool = common::test_pool().await;
+    let user_id = common::user(&pool).await;
+    database::save_document(
+        &pool,
+        user_id,
+        "sleep",
+        "2026-01-02",
+        Some(&json!({
+            "sleepStartTimestampLocal": 1_767_304_800_000_i64,
+            "sleepEndTimestampLocal": 1_767_330_000_000_i64,
+        })),
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let (status, body) = get(&pool, "/api/statistics/sleep?day=2026-01-02").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"start": "2026-01-01 22:00:00", "end": "2026-01-02 05:00:00"})
+    );
+
+    let (status, empty) = get(&pool, "/api/statistics/sleep?day=2026-01-03").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(empty, json!({"start": null, "end": null}));
+    let (status, _) = get(&pool, "/api/statistics/sleep?day=yesterday").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn health_statistics_average_the_resting_heart_rate_over_a_week() {
     let pool = common::test_pool().await;
     let user_id = common::user(&pool).await;

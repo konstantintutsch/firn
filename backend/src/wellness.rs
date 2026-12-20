@@ -5,8 +5,10 @@
 //! metric lists the places where Garmin Connect is known to put it.
 mod extract;
 mod kinds;
+mod sleep;
 
 pub use kinds::KINDS;
+pub use sleep::sleep_night;
 
 use chrono::{Days, NaiveDate};
 

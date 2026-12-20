@@ -16,6 +16,13 @@ pub struct RangeQuery {
     pub to: Option<NaiveDate>,
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DayQuery {
+    /// The day, in local time.
+    pub day: NaiveDate,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct ActivityStatistic {
     pub id: Uuid,
@@ -54,4 +61,12 @@ pub struct HealthStatistics {
     /// `resting_heart_rate_7d` averages the resting heart rate over each day and the 6 before.
     #[schema(value_type = Object, example = json!({"resting_heart_rate": [["2026-01-01", 48.0]]}))]
     pub metrics: BTreeMap<String, Vec<(NaiveDate, f64)>>,
+}
+
+#[derive(Serialize, ToSchema, Default)]
+pub struct SleepNight {
+    /// The local time the night's sleep started, like `2026-04-01 23:15:00`.
+    pub start: Option<String>,
+    /// The local time the night's sleep ended.
+    pub end: Option<String>,
 }
